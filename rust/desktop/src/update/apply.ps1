@@ -20,6 +20,15 @@ function Assert-Regular([string]$path) {
   }
 }
 
+function Get-UpdateFileHash([string]$path) {
+  $stream = [IO.File]::OpenRead($path)
+  try {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+    finally { $sha.Dispose() }
+  } finally { $stream.Dispose() }
+}
+
 function Test-PackageHashes([string]$dir) {
   $marker = [IO.Path]::Combine($dir, 'rust-package.json')
   $bytes = [IO.File]::ReadAllBytes($marker)
@@ -27,8 +36,8 @@ function Test-PackageHashes([string]$dir) {
   try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() }
   if ($hash -ne $env:ZT_MARKER_HASH) { throw 'Package identity changed.' }
   $package = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
-  if ((Get-FileHash -LiteralPath ([IO.Path]::Combine($dir, 'ZentaoWidget.exe'))).Hash -ne $package.desktopSha256 -or
-      (Get-FileHash -LiteralPath ([IO.Path]::Combine($dir, 'zentao-mcp.exe'))).Hash -ne $package.mcpSha256) {
+  if ((Get-UpdateFileHash ([IO.Path]::Combine($dir, 'ZentaoWidget.exe'))) -ne $package.desktopSha256 -or
+      (Get-UpdateFileHash ([IO.Path]::Combine($dir, 'zentao-mcp.exe'))) -ne $package.mcpSha256) {
     throw 'Package SHA-256 mismatch.'
   }
 }

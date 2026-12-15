@@ -19,7 +19,7 @@
 ### 本次更新
 
 - 桌面程序切换到 Rust + Tauri 2，保留悬浮球、前三条预览、常驻面板、任务与缺陷操作、图片预览和附件功能。
-- 设置保存到 `%APPDATA%/zentao-widget-rust/`，密码由当前 Windows 用户的 DPAPI 保护。更新前检查程序版本、平台和 SHA-256，替换或启动失败时尝试回滚。
+- 设置保存到 `%APPDATA%/zentao-widget-rust/`，密码由当前 Windows 用户的 DPAPI 保护。更新前检查版本和平台，替换文件前后都核对 SHA-256。替换或启动失败时尝试回滚。
 - 设置中新增「AI 接入」，可复制 MCP 客户端配置。默认只读，可查询本人待办、工时和延期风险。`zentao-mcp.exe --report` 可生成本机简报，比较前后两次完整查询的变化。
 
 ## [0.3.25](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.24...v0.3.25) — 2026-11-17
