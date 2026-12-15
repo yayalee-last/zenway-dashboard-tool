@@ -12,12 +12,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import updateFormat from '../electron/update-format.js';
+import { buildAndPack, ZIP, MANIFEST } from './pack-rust.mjs';
 import { notifyWecomRelease } from './release-notify.mjs';
 import { extractReleaseNotes } from './release-notes.mjs';
-const { APP_ARCHIVE, UPDATE_MANIFEST } = updateFormat;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
@@ -29,12 +28,7 @@ const TOKEN = process.env.GITHUB_TOKEN || '';
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const TAG = `v${pkg.version}`;
-const ZIP = path.join(ROOT, 'release', 'ZentaoWidget-win32-x64.zip');
-const artifacts = [
-  { file: ZIP, type: 'application/zip' },
-  { file: path.join(ROOT, 'release', APP_ARCHIVE), type: 'application/zip' },
-  { file: path.join(ROOT, 'release', UPDATE_MANIFEST), type: 'application/json' },
-];
+const dist = path.join(ROOT, 'dist/rust');
 
 /* ---------- 参数 ---------- */
 
@@ -49,17 +43,22 @@ const skipPack = argv.includes('--skip-pack');
 
 if (!skipPack) {
   console.log(`打包 ${TAG} …`);
-  execFileSync(process.execPath, [path.join(HERE, 'pack.mjs')], { stdio: 'inherit', cwd: ROOT });
+  await buildAndPack(ROOT);
 }
 
-for (const artifact of artifacts) {
-  if (!fs.existsSync(artifact.file)) {
-    console.error(`找不到 ${artifact.file}，先跑一次 npm run pack`);
-    process.exit(1);
-  }
+// Upload precisely the bytes checked here, even if a local build replaces the files later.
+const artifacts = [
+  { name: ZIP, type: 'application/zip', body: fs.readFileSync(path.join(dist, ZIP)) },
+  { name: MANIFEST, type: 'application/json', body: fs.readFileSync(path.join(dist, MANIFEST)) },
+];
+const archive = artifacts[0].body;
+const manifest = JSON.parse(artifacts[1].body.toString('utf8'));
+if (manifest.schemaVersion !== 1 || manifest.product !== pkg.name || manifest.runtime !== 'tauri' ||
+    manifest.version !== pkg.version || manifest.asset !== ZIP || manifest.platform !== 'win32' ||
+    manifest.arch !== 'x64' || manifest.size !== archive.length || archive.length > 64 * 1024 * 1024 ||
+    manifest.sha256 !== createHash('sha256').update(archive).digest('hex')) {
+  throw new Error('Rust 更新清单、版本或绿色包校验失败，请重新打包');
 }
-const manifest = JSON.parse(fs.readFileSync(artifacts[2].file, 'utf8'));
-if (manifest.version !== pkg.version) throw new Error('更新包版本与 package.json 不一致，请重新打包');
 
 /* ---------- 2. 没有令牌就走手动流程 ---------- */
 
@@ -68,8 +67,8 @@ if (!TOKEN) {
   console.log('没有设置 GITHUB_TOKEN，已跳过自动发布。手动上传步骤：');
   console.log(`  1. 打开 https://github.com/${OWNER}/${REPO}/releases/new`);
   console.log(`  2. 标签填 ${TAG}，标题填 ${TAG}`);
-  console.log(`  3. 上传完整包、应用小包和更新元数据：${artifacts.map((a) => path.basename(a.file)).join('、')}`);
-  console.log('  4. 发布后客户端下次启动就能收到更新');
+  console.log(`  3. 上传绿色包和更新清单 ${ZIP}、${MANIFEST}`);
+  console.log('  4. 发布后可在 Rust 挂件中检查更新');
   console.log('');
   console.log('想全自动：set GITHUB_TOKEN=xxx 后重跑本脚本，或使用 GitHub Actions。');
   process.exit(0);
@@ -131,12 +130,12 @@ const uploadUrl = release.upload_url.replace(/\{.*$/, '');
 
 try {
   for (const artifact of artifacts) {
-    const name = path.basename(artifact.file);
+    const { name } = artifact;
     console.log(`上传 ${name} …`);
     const asset = await api(`${uploadUrl}?name=${encodeURIComponent(name)}`, {
       method: 'POST',
       headers: { 'Content-Type': artifact.type },
-      body: fs.readFileSync(artifact.file),
+      body: artifact.body,
     });
     console.log(`  附件已上传：${asset.name || name}`);
   }
@@ -170,7 +169,6 @@ try {
 
 console.log('');
 console.log(`发版完成：https://github.com/${OWNER}/${REPO}/releases/tag/${TAG}`);
-console.log('已经装旧版的同事，下次挂件启动 8 秒后会自动看到更新提示。');
 try {
   const sent = await notifyWecomRelease(release, process.env.WECOM_WEBHOOK_URL);
   console.log(sent ? '企微发版通知已发送。' : '未配置企微地址或并非正式版，跳过通知。');

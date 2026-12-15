@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-// Execute the renderer's real function declarations without Electron or network access.
+// Execute the renderer's real function declarations without a WebView or network access.
 // This deliberately exercises the renderer/resize contract, not native window geometry.
 function rendererHarness({ innerHeight = 675, outerHeight = innerHeight, zoom = 1, listHeight = 675, detailOpen = false } = {}) {
   const elements = new Map();
@@ -362,7 +362,7 @@ test('connection identity changes invalidate old task and bug dialogs and detail
   for (const kind of ['task', 'bug']) {
     const h = rendererHarness();
     vm.runInContext('renderAll = () => {}', h.context);
-    h.context.apply({ config: { baseUrl: 'https://server-a.invalid', account: 'fixture-a', password: 'synthetic-a' }, state: { items: [] } });
+    h.context.apply({ config: { baseUrl: 'https://server-a.invalid', account: 'fixture-a', revision: 1 }, state: { items: [] } });
     const task = kind === 'task';
     const open = task ? 'openTaskAction' : 'openBugAction';
     const confirm = task ? 'confirmTaskAction' : 'confirmBugAction';
@@ -371,7 +371,7 @@ test('connection identity changes invalidate old task and bug dialogs and detail
     h.context[open](task ? 'finish' : 'resolve', { id: 99, name: 'Server A record', left: 1 });
     const submitting = h.context[confirm]();
     vm.runInContext(`DT.open = true; DT.kind = '${kind}'; DT.id = 99; DT.data = {id:99}`, h.context);
-    h.context.apply({ config: { baseUrl: 'https://server-b.invalid', account: 'fixture-b', password: 'synthetic-b' }, state: { items: [] } });
+    h.context.apply({ config: { baseUrl: 'https://server-b.invalid', account: 'fixture-b', revision: 2 }, state: { items: [] } });
     assert.equal(h.get(task ? 'task-modal' : 'bug-modal').hidden, true);
     assert.equal(h.get('detail').hidden, true);
     assert.equal(vm.runInContext('DT.open === false && DT.data === null && DT.id === 0', h.context), true);

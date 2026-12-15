@@ -10,9 +10,8 @@ const currentNotes = '### 修复\n\n- 子任务在挂件内打开详情。\n- �
 const versionTag = `v${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 const publishedCalls = [
   'create',
-  'upload:ZentaoWidget-win32-x64.zip',
-  'upload:ZentaoWidget-app.zip',
-  'upload:ZentaoWidget-update.json',
+  'upload:ZentaoWidget-rust-win32-x64.zip',
+  'upload:ZentaoWidget-rust-update.json',
   'publish',
 ];
 
@@ -64,6 +63,15 @@ for (const scenario of ['missing-notes', 'empty-notes']) {
   });
 }
 
+for (const scenario of ['wrong-runtime', 'wrong-hash']) {
+  test(`${scenario} 拒绝发布不匹配的绿色包`, () => {
+    const result = runRelease(scenario);
+    assert.equal(result.status, 1, result.output);
+    assert.deepEqual(result.calls, []);
+    assert.match(result.output, /绿色包校验失败/);
+  });
+}
+
 test('空的 --note 在创建 Release 前停止', () => {
   const result = runRelease('normal', ['--note', '   ']);
   assert.equal(result.status, 1, result.output);
@@ -101,7 +109,7 @@ test('无法核对发布状态时明确报错，不宣称草稿已保留或发�
 test('上传附件失败时直接失败，不公开或核对公开状态', () => {
   const result = runRelease('upload-failed');
   assert.equal(result.status, 1, result.output);
-  assert.deepEqual(result.calls, ['create', 'upload:ZentaoWidget-win32-x64.zip']);
+  assert.deepEqual(result.calls, ['create', 'upload:ZentaoWidget-rust-win32-x64.zip']);
 });
 
 test('异常后核对为预发布时仍不发送企微通知', () => {

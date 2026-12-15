@@ -48,7 +48,6 @@ body {
 /* ---------- titlebar ---------- */
 
 .titlebar {
-  -webkit-app-region: drag;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -106,13 +105,11 @@ body {
 }
 
 .actions {
-  -webkit-app-region: no-drag;
   display: flex;
   gap: 3px;
 }
 
 .icon {
-  -webkit-app-region: no-drag;
   width: 28px;
   height: 28px;
   display: grid;
@@ -1308,6 +1305,28 @@ input::placeholder {
 }
 
 /* ---------- 设置里的版本行 ---------- */
+
+.mcp-setup {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+.mcp-setup summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.mcp-setup summary span {
+  color: var(--accent);
+  float: right;
+  font-size: 11px;
+}
+.mcp-setup p {
+  margin: 6px 0 10px;
+}
+.mcp-setup .btn {
+  flex: 1;
+  font-size: 12px;
+}
 
 .ver-line {
   display: flex;

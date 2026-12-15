@@ -20,15 +20,14 @@ jobs:
           cache: npm
       - name: 安装依赖
         run: npm ci --no-audit --no-fund
-      - name: 准备 Electron 运行时
-        run: node -e "require('electron')"
-      - name: 验证附件、任务操作、更新与窗口行为
-        run: node --test test/attachments.test.cjs test/task-actions.test.cjs test/task-action-dialog.test.cjs test/task-children.test.cjs test/zentao-safety.test.cjs test/action-safety-ipc.test.cjs test/updater.test.cjs test/update-check.test.cjs test/window.test.cjs test/release-notify.test.mjs test/release-publish.test.mjs
-      - name: 打包 Windows x64
+      - name: 准备 Windows x64 Rust 工具链
+        run: rustup default stable-x86_64-pc-windows-msvc
+      - name: 构建桌面程序、MCP 和绿色包
         run: npm run pack
-      # 上一步已构建完整包、小包及元数据；本步从 CHANGELOG 提取说明并发布。
+      - name: 验证 Rust、MCP、界面、更新回滚与模拟发布
+        run: npm test
       - name: 发布 GitHub Release
         run: node scripts/release.mjs --skip-pack
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          WECOM_WEBHOOK_URL: ${{ !contains(github.event.head_commit.message, '[skip wecom]') && secrets.WECOM_WEBHOOK_URL || '' }}

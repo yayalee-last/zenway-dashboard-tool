@@ -118,6 +118,8 @@ function renderList() {
     list.append(renderEmpty('还没连上禅道', '填一下地址和账号，任务和缺陷就挂桌面上了', '去配置'));
   } else if (S.st.error) {
     list.append(renderEmpty('拉取失败', S.st.error, '检查连接'));
+  } else if (S.st.warnings?.length) {
+    list.append(renderEmpty('部分数据未能确认', S.st.warnings.join(' / '), '检查连接'));
   } else if (S.filter === 'bug') {
     list.append(
       S.st.bugWarn
@@ -1047,7 +1049,11 @@ function renderStatus() {
     st.title = S.st.error;
   } else if (S.st.ok) {
     st.textContent = `${fmtClock(S.st.at)} · 任务 ${openTasks} · 缺陷 ${openBugs}`;
-    if (S.st.bugWarn) st.title = `缺陷没拉下来：${S.st.bugWarn}`;
+    if (S.st.warnings?.length) {
+      st.classList.add('err');
+      st.textContent += ' · 数据不全';
+      st.title = S.st.warnings.join(' / ');
+    } else if (S.st.bugWarn) st.title = `缺陷没拉下来：${S.st.bugWarn}`;
     else if (S.st.bugTruncated) st.title = '缺陷太多，只统计了最近一部分，剩下的去禅道看';
   } else {
     st.textContent = '等待刷新…';
@@ -1206,7 +1212,7 @@ async function doRefresh() {
 
 function apply(payload) {
   if (!payload) return;
-  const identityChanged = payload.config && ['baseUrl', 'account', 'password', 'urlMode'].some(key => payload.config[key] !== S.cfg[key]);
+  const identityChanged = payload.config && ['baseUrl', 'account', 'urlMode', 'revision'].some(key => payload.config[key] !== S.cfg[key]);
   if (identityChanged) {
     // Old record IDs/intent belong to the previous connection, not the new one.
     if (pending) window.zt.setTaskDialogOpen(false);
@@ -1240,7 +1246,7 @@ function syncPin() {
 function openSettings() {
   $('f-baseUrl').value = S.cfg.baseUrl || '';
   $('f-account').value = S.cfg.account || '';
-  $('f-password').value = S.cfg.password || '';
+  $('f-password').value = '';
   $('f-intervalSec').value = S.cfg.intervalSec || 180;
   $('f-urlMode').value = S.cfg.urlMode || 'path';
   $('f-alwaysOnTop').checked = Boolean(S.cfg.alwaysOnTop);
@@ -1295,6 +1301,7 @@ function updateBaseHint() {
 
 function closeSettings() {
   $('modal').hidden = true;
+  $('f-password').value = '';
   requestAnimationFrame(autoHeight);
 }
 
@@ -1488,7 +1495,7 @@ function bind() {
     const boot = await window.zt.boot();
     apply(boot);
     const q = new URLSearchParams(location.search);
-    if (q.has('setup') || !boot.config.baseUrl) openSettings();
+    if (boot.setup || q.has('setup') || !boot.config.baseUrl) openSettings();
   } catch (e) {
     $('status').textContent = `启动异常：${e.message || e}`;
   }

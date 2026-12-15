@@ -1,0 +1,197 @@
+//! Desktop details include visible reference tasks. MCP queries keep their separate
+//! assignment check and plain-text response in `report`.
+
+mod files;
+mod rich_text;
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
+
+use crate::report::{deleted, number, record_id};
+use crate::{Kind, Zentao};
+
+fn valid_id(id: u64) -> bool {
+    (1..=9_007_199_254_740_991).contains(&id)
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default().trim()
+}
+
+fn date(value: &Value) -> Option<&str> {
+    let value = text(value);
+    (!value.is_empty() && !value.starts_with("0000-")).then_some(value)
+}
+
+fn decimal(value: &Value) -> f64 {
+    value
+        .as_f64()
+        .or_else(|| text(value).parse().ok())
+        .filter(|n| n.is_finite() && *n >= 0.0)
+        .unwrap_or_default()
+}
+
+fn account(user: &Value) -> &str {
+    text(user.get("account").unwrap_or(user))
+}
+
+fn user_name(user: &Value) -> &str {
+    let name = text(&user["realname"]);
+    if name.is_empty() { account(user) } else { name }
+}
+
+fn assignee_name(row: &Value) -> &str {
+    ["assignedToRealName", "assignedToRealname"]
+        .into_iter()
+        .map(|key| text(&row[key]))
+        .find(|name| !name.is_empty())
+        .unwrap_or_else(|| user_name(&row["assignedTo"]))
+}
+
+// Some ZenTao endpoints return objects keyed by numeric ID in place of arrays.
+fn entries(value: &Value) -> Vec<(Option<u64>, &Value)> {
+    match value {
+        Value::Array(rows) => rows.iter().map(|row| (None, row)).collect(),
+        Value::Object(rows) => {
+            let mut pairs: Vec<_> = rows.iter().map(|(k, v)| (k.parse().ok(), v)).collect();
+            pairs.sort_by_key(|(key, _)| *key);
+            pairs
+        }
+        _ => Vec::new(),
+    }
+}
+
+impl Zentao {
+    async fn desktop_record(&self, kind: Kind, id: u64) -> Result<Value, String> {
+        if !valid_id(id) {
+            return Err("请提供有效的正整数编号".into());
+        }
+        let row = self
+            .get(&format!("{}/{id}", kind.collection()), &[])
+            .await?;
+        if record_id(&row) != Some(id) || deleted(&row) {
+            return Err("任务或缺陷详情不可用，请在禅道网页核对".into());
+        }
+        Ok(row)
+    }
+
+    /// Returns the renderer's task or bug object, without the IPC envelope.
+    pub async fn desktop_detail(&self, kind: Kind, id: u64) -> Result<Value, String> {
+        let confirm = self.begin_read(kind, id);
+        let row = self.desktop_record(kind, id).await?;
+        let (name, body, limit) = match kind {
+            Kind::Task => ("task", "desc", 10),
+            Kind::Bug => ("bug", "steps", 12),
+        };
+        let known = crate::actions::known_state(kind, &row);
+        let mut detail = match kind {
+            Kind::Task => self.task_fields(&row, known),
+            Kind::Bug => bug_fields(&row),
+        };
+        detail["id"] = id.into();
+        detail["url"] = self.link(name, id).into();
+        detail["status"] = text(&row["status"]).into();
+        detail["writeStateKnown"] = known.into();
+        detail["pri"] = number(&row["pri"]).unwrap_or_default().into();
+        detail["deadline"] = date(&row["deadline"]).into();
+        detail["openedDate"] = date(&row["openedDate"]).into();
+        detail["openedBy"] = user_name(&row["openedBy"]).into();
+        for field in ["executionName", "moduleTitle", "storyTitle"] {
+            detail[field] = text(&row[field]).into();
+        }
+        detail["files"] = files::list(&row);
+        let (html, history) =
+            rich_text::render(self, text(&row[body]), &row["actions"], limit).await;
+        detail[body] = html.into();
+        detail["history"] = history;
+        if known {
+            confirm();
+        }
+        Ok(detail)
+    }
+
+    fn task_fields(&self, row: &Value, known: bool) -> Value {
+        let (state, children) = self.visible_children(&row["children"]);
+        let others = children.iter().filter(|c| c["isMine"] == false).count();
+        let mine = self.mine(row) && known;
+        let parent = match &row["parent"] {
+            v if v == -1 || v == "-1" => -1,
+            v => number(v).filter(|&id| valid_id(id)).unwrap_or_default() as i64,
+        };
+        let is_parent = parent == -1
+            || row["isParent"] == true
+            || decimal(&row["isParent"]) > 0.0
+            || !children.is_empty();
+        json!({
+            "name": text(&row["name"]),
+            "left": decimal(&row["left"]), "consumed": decimal(&row["consumed"]),
+            "estimate": decimal(&row["estimate"]), "progress": decimal(&row["progress"]),
+            "realStarted": date(&row["realStarted"]), "estStarted": date(&row["estStarted"]),
+            "finishedDate": date(&row["finishedDate"]),
+            "assignedTo": account(&row["assignedTo"]), "assignedRealname": assignee_name(row),
+            "isMine": mine, "readOnly": !mine, "canAssign": known,
+            "storyID": number(&row["storyID"]).or_else(|| number(&row["story"])).unwrap_or_default(),
+            "parent": parent, "isParent": u8::from(is_parent), "parentName": text(&row["parentName"]),
+            "parentUrl": (parent > 0).then(|| self.link("task", parent as u64)),
+            "childrenState": state, "childrenTotal": (state == "supplied").then_some(children.len()),
+            "othersCount": others, "children": children,
+        })
+    }
+
+    fn visible_children(&self, value: &Value) -> (&'static str, Vec<Value>) {
+        if !value.is_object() && !value.is_array() {
+            return ("unavailable", Vec::new());
+        }
+        let mut children = Vec::new();
+        let mut state = "supplied";
+        let mut seen = HashSet::new();
+        for (key, child) in entries(value) {
+            let id = if child.is_object() && child["id"].is_null() {
+                key.filter(|&id| valid_id(id))
+            } else {
+                record_id(child)
+            };
+            let Some(id) = id.filter(|id| seen.insert(*id)) else {
+                state = "partial";
+                continue;
+            };
+            let mine = self.mine(child);
+            children.push(json!({
+                "id": id, "name": text(&child["name"]), "status": text(&child["status"]),
+                "pri": number(&child["pri"]).unwrap_or_default(), "left": decimal(&child["left"]),
+                "account": account(&child["assignedTo"]), "realname": assignee_name(child),
+                "isMine": mine, "readOnly": !mine, "url": self.link("task", id),
+            }));
+        }
+        (state, children)
+    }
+}
+
+fn bug_fields(row: &Value) -> Value {
+    let build = &row["resolvedBuild"];
+    let build = build.get("title").unwrap_or(build);
+    let mut bug = json!({
+        "assignedTo": assignee_name(row), "assignedDate": date(&row["assignedDate"]),
+        "resolvedBy": user_name(&row["resolvedBy"]), "resolvedDate": date(&row["resolvedDate"]),
+        "closedDate": date(&row["closedDate"]),
+        "resolvedBuild": if build.is_number() { build.to_string() } else { text(build).to_owned() },
+    });
+    for field in [
+        "title",
+        "statusName",
+        "type",
+        "productName",
+        "projectName",
+        "resolution",
+        "taskName",
+    ] {
+        bug[field] = text(&row[field]).into();
+    }
+    for field in ["severity", "activatedCount", "confirmed"] {
+        bug[field] = number(&row[field]).unwrap_or_default().into();
+    }
+    bug
+}

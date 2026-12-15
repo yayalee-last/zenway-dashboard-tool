@@ -1,0 +1,30 @@
+[package]
+name = "zentao-desktop"
+version = "0.3.26"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "ZentaoWidget"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+zentao_core = { package = "zentao-mcp", path = ".." }
+tauri = { version = "2.13", features = ["tray-icon", "image-png", "custom-protocol"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "native-tls"] }
+tokio = { version = "1", features = ["full"] }
+sha2 = "0.10"
+semver = "1"
+tempfile = "3"
+futures = "0.3"
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+winreg = "0.56"
+arboard = { version = "3", default-features = false }

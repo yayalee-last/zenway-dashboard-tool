@@ -68,7 +68,7 @@ if (dry) {
     log(`[dry] 打包      跳过（--ci，交给 GitHub Actions）`);
     log(`[dry] 发布      跳过（推送后流水线自动打包并建 Release）`);
   } else {
-    log(`[dry] 打包      会跑 scripts/pack.mjs`);
+    log(`[dry] 打包      构建 Rust 桌面和 MCP，生成绿色包和更新清单`);
     log(`[dry] 发布      ${process.env.GITHUB_TOKEN ? '建 Release 并上传 zip' : '没有 GITHUB_TOKEN，只打印手动步骤'}`);
   }
   process.exit(0);
@@ -94,8 +94,15 @@ if (!sameVer) {
     process.exit(1);
   }
   version = parts.join('.');
-  pkg.version = version;
-  fs.writeFileSync(PKG_FILE, JSON.stringify(pkg, null, 2) + '\n');
+  const manifest = path.join(ROOT, 'rust/desktop/Cargo.toml');
+  const toml = fs.readFileSync(manifest, 'utf8');
+  const match = /^(\[package\][^[]*?\nversion\s*=\s*")([^"]+)"/m;
+  if (match.exec(toml)?.[2] !== oldVersion || !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error('桌面与 package.json 版本不一致或版本号无效');
+  }
+  sh('npm', ['version', version, '--no-git-tag-version', '--ignore-scripts'], { shell: process.platform === 'win32' });
+  fs.writeFileSync(manifest, toml.replace(match, (_, prefix) => `${prefix}${version}"`));
+  sh('cargo', ['update', '--offline', '--manifest-path', manifest, '-p', 'zentao-desktop']);
   log(`版本号 ${oldVersion} → ${version}`);
 } else {
   log(`版本号保持 ${version}`);
@@ -151,4 +158,4 @@ try {
 }
 
 log('');
-log(`搞定。装了旧版的机器：启动 8 秒内、或之后每 4 小时会自动弹更新条。`);
+log('本地发布流程已结束。');

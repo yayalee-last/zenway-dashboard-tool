@@ -1,9 +1,9 @@
 @echo off
 cd /d "%~dp0"
-set ELECTRON_RUN_AS_NODE=
-if not exist "node_modules\electron\dist\electron.exe" (
-  echo Dependencies missing. Run: npm install
-  pause
+setlocal
+set "widget=%~dp0dist\rust\ZentaoWidget\ZentaoWidget.exe"
+if not exist "%widget%" (
+  echo Rust package missing. Run npm ci and npm run pack first.
   exit /b 1
 )
-start "" "node_modules\electron\dist\electron.exe" .
+start "" /d "%~dp0dist\rust\ZentaoWidget" "%widget%" %*

@@ -4,6 +4,24 @@
 
 ## 未发布
 
+## [0.3.26](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.25...v0.3.26) — 2026-12-15
+
+### 从旧版切换
+
+**Electron 旧版无法通过挂件内的「更新」升级到本版。请手动切换一次。**
+
+1. 如果旧版开启了开机自启，请先在旧版设置中关闭并保存，再从托盘退出旧挂件。
+2. 下载 `ZentaoWidget-rust-win32-x64.zip`，完整解压到新的可写目录。不要覆盖旧版目录。运行需要 Windows x64 和 WebView2 Runtime。
+3. 打开 `ZentaoWidget/ZentaoWidget.exe`，重新填写禅道地址、账号和密码，按需开启自启。新版不会读取旧版的明文密码。确认待办显示正常后，再清理旧程序和旧快捷方式。
+
+**以后可以直接在 Rust 挂件内检查并安装更新。** 请保留同目录的 `zentao-mcp.exe` 和 `rust-package.json`。使用了 MCP 的用户在更新前请先断开相关会话。`ZentaoWidget-rust-update.json` 供挂件自动读取，无需手动下载。
+
+### 本次更新
+
+- 桌面程序切换到 Rust + Tauri 2，保留悬浮球、前三条预览、常驻面板、任务与缺陷操作、图片预览和附件功能。
+- 设置保存到 `%APPDATA%/zentao-widget-rust/`，密码由当前 Windows 用户的 DPAPI 保护。更新前检查程序版本、平台和 SHA-256，替换或启动失败时尝试回滚。
+- 设置中新增「AI 接入」，可复制 MCP 客户端配置。默认只读，可查询本人待办、工时和延期风险。`zentao-mcp.exe --report` 可生成本机简报，比较前后两次完整查询的变化。
+
 ## [0.3.25](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.24...v0.3.25) — 2026-11-17
 
 ### 修复

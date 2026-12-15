@@ -1,0 +1,17 @@
+{
+  "productName": "ZentaoWidget",
+  "identifier": "com.zenway.zentao-widget",
+  "build": { "frontendDist": "web" },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "capabilities": [{
+        "identifier": "widget-events",
+        "windows": ["main", "preview", "image"],
+        "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+      }]
+    }
+  },
+  "bundle": { "active": false, "icon": ["../../assets/icon.ico", "../../assets/icon.png"] }
+}
