@@ -30,4 +30,4 @@ jobs:
         run: node scripts/release.mjs --skip-pack
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WECOM_WEBHOOK_URL: ${{ !contains(github.event.head_commit.message, '[skip wecom]') && secrets.WECOM_WEBHOOK_URL || '' }}
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}

@@ -212,9 +212,7 @@ dist/rust/
 
 版本查询直连 GitHub。清单和 ZIP 下载优先直连，失败时可通过 [GH-Proxy](https://gh-proxy.com/docs/github-accelerator) 重试一次。版本与清单请求超时为 12 秒，下载连续 30 秒无数据时超时。代理仅接收本项目公开下载地址，不接收禅道配置或凭据。
 
-`.github/workflows/release.yml` 在 `main` 上的 `release:` 提交或手动运行时执行发布任务。Windows 构建机安装 npm 依赖和 Rust 工具链，打包后运行 `npm test`，通过后上传已校验的 ZIP 和清单。普通 PR 不自动运行这个任务。`WECOM_WEBHOOK_URL` 是可选发布通知 Secret，只在确认正式 Release 已公开后发送通知。
-
-推送发版提交时，在提交正文单独写一行 `[skip wecom]` 可仅跳过本次工作流的企微通知。GitHub 正式版和更新附件照常发布。
+`.github/workflows/release.yml` 在 `main` 上的 `release:` 提交或手动运行时执行发布任务。Windows 构建机安装 npm 依赖和 Rust 工具链，打包后运行 `npm test`，通过后上传已校验的 ZIP 和清单。普通 PR 不自动运行这个任务。`WECOM_WEBHOOK_URL` 由 Actions Secret 提供。确认正式 Release 已公开后，工作流通过企微机器人发送一次版本、更新内容和下载链接。
 
 发布说明默认读取 `CHANGELOG.md` 中与 `package.json` 版本一致的章节，保留小标题和更新条目；找不到或内容为空时停止发布。`--note "说明"` 可显式覆盖。使用 `ship` 升版本时，应先准备升后版本对应的 CHANGELOG 章节；CI 和本地发布使用同一提取逻辑。
 
