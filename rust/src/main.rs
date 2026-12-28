@@ -145,7 +145,7 @@ impl ZentaoServer {
 
 #[tool_router]
 impl ZentaoServer {
-    /// 分页读取当前指派给我的任务，默认只列出未完成任务。
+    /// 分页读取本人负责的任务（含并行团队分工），默认只列出未完成任务。
     #[tool(input_schema = schema_for_input::<ListArgs>().unwrap(), annotations(read_only_hint = true))]
     async fn list_my_tasks(&self, args: JsonObject) -> CallToolResult {
         self.list(Kind::Task, args).await
@@ -157,7 +157,7 @@ impl ZentaoServer {
         self.list(Kind::Bug, args).await
     }
 
-    /// 按编号读取当前指派给我的任务详情及纯文本描述。
+    /// 按编号读取本人负责的任务（含并行团队分工）详情及纯文本描述。
     #[tool(input_schema = schema_for_input::<DetailArgs>().unwrap(), annotations(read_only_hint = true))]
     async fn get_task(&self, args: JsonObject) -> CallToolResult {
         self.detail(Kind::Task, args).await
@@ -213,7 +213,7 @@ impl ZentaoServer {
         self.write(Kind::Task, "start", args).await
     }
 
-    /// 完成本人进行中的任务。currentConsumed 为本次消耗工时，left 为剩余工时，均默认 0。
+    /// 完成本人未开始或进行中的任务。并行团队任务只完成本人分工，currentConsumed 填个人本次消耗，left 须为 0。
     #[tool(input_schema = write_schema(&["currentConsumed", "left", "realStarted", "finishedDate", "comment"], &[]), annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false))]
     async fn finish_task(&self, args: JsonObject) -> CallToolResult {
         self.write(Kind::Task, "finish", args).await
@@ -248,10 +248,10 @@ impl ZentaoServer {
 impl ServerHandler for ZentaoServer {
     fn get_info(&self) -> ServerConfig {
         let mode = if self.tool_router.has_route("start_task") {
-            "仅操作当前指派给本账号的记录。每次写入前须经用户明确确认对象、动作和参数。定时分析只读。\
+            "仅操作本人负责的记录（含并行团队分工）。每次写入前须经用户明确确认对象、动作和参数。定时分析只读。\
              未确认结果时禁止重试，先读取最新详情并请用户核对。"
         } else {
-            "只读查询当前指派给本账号的禅道任务和缺陷。"
+            "只读查询本人负责的禅道任务（含并行团队分工）和缺陷。"
         };
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")))

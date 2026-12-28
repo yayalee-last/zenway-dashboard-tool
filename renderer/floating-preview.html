@@ -21,8 +21,8 @@
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
       }
       header { height: 18px; margin-bottom: 8px; color: #b4bac6; font-size: 10px; line-height: 18px; letter-spacing: 1px; }
-      ol { display: flex; flex-direction: column; gap: 4px; list-style: none; }
-      li { height: 32px; }
+      ol { display: flex; flex-direction: column; gap: 4px; list-style: none; max-height: calc(100% - 26px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #767981 transparent; }
+      li { flex: 0 0 32px; }
       button { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 9px; border: 1px solid transparent; border-radius: 7px; background: rgba(255, 255, 255, .045); color: inherit; font: inherit; text-align: left; cursor: pointer; }
       button:hover { border-color: rgba(239, 189, 112, .3); background: rgba(239, 189, 112, .1); }
       button:focus-visible { outline: 2px solid #efbd70; outline-offset: 1px; }
@@ -34,8 +34,8 @@
     </style>
   </head>
   <body>
-    <section class="preview" aria-label="前三条未完成待办">
-      <header>待办 · 前三项</header>
+    <section class="preview" aria-label="常驻待办">
+      <header id="preview-title">待办</header>
       <ol id="preview-list"></ol>
     </section>
     <script src="floating-preview.js"></script>

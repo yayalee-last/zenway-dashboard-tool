@@ -144,6 +144,8 @@ mod tests {
         let short = work.beside(right, work.preview(1), true, 6);
         assert_eq!(short.origin(), (-525, -100));
         assert_eq!(short.height, 120);
+        let all = work.beside(left, work.preview(100), false, 6);
+        assert_eq!((all.y, all.height), (work.rect.y, work.rect.height));
         assert_eq!(work.beside(left, work.panel(None, 600), false, 0).x, -1824);
     }
 

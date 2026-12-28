@@ -46,7 +46,15 @@ if ($Mode -eq 'panel') {
   $null = Wait-WidgetControl '连上了'
   Invoke-WidgetControl '#btn-save'
   $null = Wait-WidgetControl 'fixture-bug'
+  $previous = (Wait-WidgetControl '@开始').GetRuntimeId() -join ','
   Invoke-WidgetControl '#btn-refresh'
+  # Refresh replaces the list. Never invoke a stale control or replay a write.
+  $deadline = [DateTime]::UtcNow.AddSeconds(8)
+  while (((Wait-WidgetControl '@开始').GetRuntimeId() -join ',') -eq $previous) {
+    if ([DateTime]::UtcNow -ge $deadline) { throw 'Refresh did not replace the task row' }
+    Start-Sleep -Milliseconds 120
+  }
+  $null = Wait-WidgetControl 'fixture-task'
   Invoke-WidgetControl '@开始'
   Invoke-WidgetControl '#tm-cancel'
   Invoke-WidgetControl '@开始'
@@ -64,5 +72,11 @@ if ($Mode -eq 'panel') {
   Invoke-WidgetControl '@comment.mp4'
   Invoke-WidgetControl '@comment.mp4'
   Invoke-WidgetControl '#dt-back'
+  Invoke-WidgetControl '#btn-hide'
+  # This task is fourth in the preview. Only the current member finishes.
+  Invoke-WidgetControl '@fixture-team'
+  Invoke-WidgetControl '@完成我的分工'
+  Invoke-WidgetControl '#tm-ok'
+  $null = Wait-WidgetControl 'fixture-task'
 }
 Write-Output "Verified $Mode"

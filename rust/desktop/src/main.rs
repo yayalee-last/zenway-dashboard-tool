@@ -69,7 +69,10 @@ fn save_position(app: &AppHandle, key: &str, value: Value) {
     }
 }
 
-fn top_three(state: &Value, config: &Value) -> Vec<Value> {
+fn preview_items(state: &Value, config: &Value) -> Vec<Value> {
+    if config["previewMode"] == "off" {
+        return Vec::new();
+    }
     let mut rows: Vec<_> = state["items"]
         .as_array()
         .into_iter()
@@ -86,8 +89,10 @@ fn top_three(state: &Value, config: &Value) -> Vec<Value> {
             i["daysUntilDue"].as_i64().unwrap_or(i64::MAX),
         )
     });
+    if config["previewMode"] != "all" {
+        rows.truncate(3);
+    }
     rows.into_iter()
-        .take(3)
         .map(|i| {
             let urgent = match i["daysUntilDue"].as_i64() {
                 Some(..=-1) => "overdue",
@@ -100,9 +105,30 @@ fn top_three(state: &Value, config: &Value) -> Vec<Value> {
         .collect()
 }
 
+#[test]
+fn preview_range_keeps_sort_and_filters_completed_work() {
+    let state = json!({"items":[
+        {"id":1,"kind":"task","status":"done","pri":1},
+        {"id":2,"kind":"bug","status":"closed","pri":1},
+        {"id":3,"kind":"task","status":"wait","pri":3},
+        {"id":4,"kind":"bug","status":"resolved","pri":2},
+        {"id":5,"kind":"task","status":"doing","pri":1},
+        {"id":6,"kind":"task","status":"wait","pri":4}
+    ]});
+    let ids = |mode| {
+        preview_items(&state, &json!({"previewMode":mode}))
+            .iter()
+            .map(|item| item["id"].as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert!(ids("off").is_empty());
+    assert_eq!(ids("top3"), [5, 4, 3]);
+    assert_eq!(ids("all"), [5, 4, 3, 6]);
+}
+
 fn publish(app: &AppHandle, payload: &Value) {
     let _ = app.emit_to("main", "state", &payload["state"]);
-    windows::preview(app, top_three(&payload["state"], &payload["config"]));
+    windows::preview(app, preview_items(&payload["state"], &payload["config"]));
 }
 
 async fn refresh(app: &AppHandle) -> Value {
@@ -281,6 +307,8 @@ struct Operation {
     id: u64,
     action: String,
     payload: Value,
+    #[serde(rename = "teamMemberId")]
+    team_member_id: Option<u64>,
 }
 
 #[tauri::command]
@@ -300,6 +328,7 @@ async fn change_record(
             valid_id(request.id)?,
             &request.action,
             request.payload,
+            request.team_member_id,
         )
         .await;
     if result["ok"] == true || result["outcome"] == "rejected" {

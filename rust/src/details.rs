@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use crate::report::{deleted, number, record_id};
+use crate::report::{deleted, number, record_id, team_allows, work_status};
 use crate::{Kind, Zentao};
 
 fn valid_id(id: u64) -> bool {
@@ -107,7 +107,9 @@ impl Zentao {
         };
         detail["id"] = id.into();
         detail["url"] = self.link(name, id).into();
-        detail["status"] = text(&row["status"]).into();
+        if kind == Kind::Bug {
+            detail["status"] = text(&row["status"]).into();
+        }
         detail["writeStateKnown"] = known.into();
         detail["pri"] = number(&row["pri"]).unwrap_or_default().into();
         detail["deadline"] = date(&row["deadline"]).into();
@@ -130,7 +132,10 @@ impl Zentao {
     fn task_fields(&self, row: &Value, known: bool) -> Value {
         let (state, children) = self.visible_children(&row["children"]);
         let others = children.iter().filter(|c| c["isMine"] == false).count();
-        let mine = self.mine(row) && known;
+        let multi = row["mode"] == "multi";
+        let own = self.my_work(Kind::Task, row);
+        let mine = own.is_some() && known;
+        let work = own.unwrap_or(row);
         let parent = match &row["parent"] {
             v if v == -1 || v == "-1" => -1,
             v => number(v).filter(|&id| valid_id(id)).unwrap_or_default() as i64,
@@ -141,12 +146,16 @@ impl Zentao {
             || !children.is_empty();
         json!({
             "name": text(&row["name"]),
-            "left": decimal(&row["left"]), "consumed": decimal(&row["consumed"]),
-            "estimate": decimal(&row["estimate"]), "progress": decimal(&row["progress"]),
+            "status": text(work_status(row, work)), "teamStatus": multi.then(|| text(&row["status"])),
+            "teamMemberId": own.filter(|_| multi).and_then(record_id),
+            "left": decimal(&work["left"]), "consumed": decimal(&work["consumed"]),
+            "estimate": decimal(&work["estimate"]), "progress": decimal(&work["progress"]),
             "realStarted": date(&row["realStarted"]), "estStarted": date(&row["estStarted"]),
             "finishedDate": date(&row["finishedDate"]),
             "assignedTo": account(&row["assignedTo"]), "assignedRealname": assignee_name(row),
-            "isMine": mine, "readOnly": !mine, "canAssign": known,
+            "isMine": mine, "readOnly": !mine, "canAssign": known && !multi,
+            "canStart": mine && (!multi || team_allows(row, "start")),
+            "canFinish": mine && (!multi || team_allows(row, "finish")),
             "storyID": number(&row["storyID"]).or_else(|| number(&row["story"])).unwrap_or_default(),
             "parent": parent, "isParent": u8::from(is_parent), "parentName": text(&row["parentName"]),
             "parentUrl": (parent > 0).then(|| self.link("task", parent as u64)),
@@ -172,10 +181,12 @@ impl Zentao {
                 state = "partial";
                 continue;
             };
-            let mine = self.mine(child);
+            let own = self.my_work(Kind::Task, child);
+            let mine = own.is_some();
+            let work = own.unwrap_or(child);
             children.push(json!({
-                "id": id, "name": text(&child["name"]), "status": text(&child["status"]),
-                "pri": number(&child["pri"]).unwrap_or_default(), "left": decimal(&child["left"]),
+                "id": id, "name": text(&child["name"]), "status": text(work_status(child, work)),
+                "pri": number(&child["pri"]).unwrap_or_default(), "left": decimal(&work["left"]),
                 "account": account(&child["assignedTo"]), "realname": assignee_name(child),
                 "isMine": mine, "readOnly": !mine, "url": self.link("task", id),
             }));

@@ -24,6 +24,23 @@ function taskFixture(details) {
 }
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
+test('waiting team task can finish my share directly without closing the team task', async () => {
+  const item = task(7, 'wait', 'Me', { kind: 'task', teamStatus: 'wait', teamMemberId: 21, left: 11, canAssign: false });
+  const { ui } = taskFixture([item]);
+  const row = ui.row(item);
+  assert.equal(row.querySelectorAll('.start').length, 1);
+  await row.querySelectorAll('.finish')[0].click();
+  assert.equal(ui.pending().action, 'finish');
+  assert.equal(ui.node('tm-consumed').value, '11');
+  assert.equal(ui.node('tm-left').disabled, true);
+  ui.renderDetail(item);
+  assert.match(ui.node('dt-foot').textContent, /完成我的分工/);
+  ui.renderDetail({ ...item, canFinish: false });
+  assert.doesNotMatch(ui.node('dt-foot').textContent, /完成我的分工/);
+  ui.renderDetail({ ...item, status: 'done', teamStatus: 'doing' });
+  assert.equal(ui.node('dt-foot').children.length, 1);
+});
+
 test('reference children do not change homepage membership or task counts', async () => {
   const item = parent({ kind: 'task', pri: 2 });
   const { ui } = taskFixture([parent({ children: [task(11, 'doing', 'other'), task(12, 'done', 'other')] })]);

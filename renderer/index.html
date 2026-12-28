@@ -165,15 +165,22 @@
               <option value="panel">常驻完整面板</option>
             </select>
           </label>
-          <div class="row preview-options">
-            <label class="check">
-              <input id="f-showTopThree" type="checkbox" />
-              <span>常驻显示前三条待办</span>
+          <div class="row">
+            <label class="field">
+              <span>悬浮球常驻待办</span>
+              <select id="f-previewMode">
+                <option value="off">不显示</option>
+                <option value="top3" selected>前三条（默认）</option>
+                <option value="all">全部待办</option>
+              </select>
             </label>
-            <select id="f-previewSide" aria-label="常驻待办优先显示位置">
-              <option value="left">优先左侧</option>
-              <option value="right">优先右侧</option>
-            </select>
+            <label class="field">
+              <span>显示位置</span>
+              <select id="f-previewSide">
+                <option value="left">优先左侧</option>
+                <option value="right">优先右侧</option>
+              </select>
+            </label>
           </div>
 
           <div class="ver-line">

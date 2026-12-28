@@ -45,7 +45,7 @@ impl Options {
         Self {
             resident: config["displayMode"] == "panel",
             pin: config["alwaysOnTop"] != false,
-            preview: config["showTopThree"] == true,
+            preview: config["previewMode"] != "off",
             right: config["previewSide"] == "right",
         }
     }
@@ -587,8 +587,7 @@ pub fn configure(app: &AppHandle, config: &Value) {
     report(on_ui(app, move |w, app| w.configure(app, options)));
 }
 
-pub fn preview(app: &AppHandle, mut items: Vec<Value>) {
-    items.truncate(3);
+pub fn preview(app: &AppHandle, items: Vec<Value>) {
     report(on_ui(app, move |w, app| {
         if w.items == items {
             return Ok(());

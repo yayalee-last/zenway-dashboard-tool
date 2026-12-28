@@ -204,10 +204,63 @@ test('all MCP writes check fresh ownership, status, deleted flag and record id',
       await mcp.call(name, { ...confirmed, ...args }, 'rejected');
     }
   }
-  routes['GET /tasks/7'] = task;
+  routes['GET /tasks/7'] = { ...task, status: 'done' };
   await mcp.call('finish_task', confirmed, 'rejected');
+  routes['GET /tasks/7'] = task;
   await mcp.call('close_task', confirmed, 'rejected');
   assert.ok(mcp.requests.slice(1).every(path => path.startsWith('GET /tasks/') || path.startsWith('GET /bugs/')));
+});
+
+test('parallel task uses my hours and verifies my completion while teammates are still working', async t => {
+  const me = { id: 21, task: '7', account, status: 'wait', left: '11.00', estimate: 11, consumed: 0 };
+  const other = { ...me, id: 22, account: 'another' };
+  const row = { ...task, assignedTo: null, mode: 'multi', team: [other, me], left: 22, operateMenu: ['start', 'finish'] };
+  const mcp = await start(t, {
+    [`GET /tasks?recPerPage=100&assignedTo=${account}`]: () => ({ total: 1, tasks: [{ ...row, assignedTo: account }] }),
+    'GET /tasks/7': () => row,
+    'POST /tasks/7/finish': body => {
+      assert.equal(body.currentConsumed, 11);
+      assert.equal(body.assignedTo, undefined);
+      row.status = 'doing';
+      Object.assign(me, { status: 'done', left: 0, consumed: 11 });
+      return {};
+    },
+  });
+  const list = () => mcp.call('list_my_tasks', {}, 'read');
+  assert.equal((await list()).items[0].hours.left, 11);
+  assert.equal((await mcp.call('get_task', { id: 7 }, 'read')).item.hours.left, 11);
+  const finish = { ...confirmed, currentConsumed: 11 };
+  assert.equal((await mcp.call('finish_task', finish)).status, 'done');
+  assert.equal((await list()).total, 0);
+  const { item } = await mcp.call('get_task', { id: 7 }, 'read');
+  assert.equal(item.teamStatus, 'doing');
+  assert.equal(item.status, 'done');
+  await mcp.call('finish_task', finish, 'rejected');
+  await mcp.call('close_task', confirmed, 'rejected');
+  assert.equal(mcp.requests.filter(p => p === 'POST /tasks/7/finish').length, 1);
+});
+
+test('team permission and identity are checked before and after writing', async t => {
+  const me = { id: 21, task: 7, account, status: 'wait' };
+  const row = { ...task, mode: 'multi', operateMenu: ['finish'] };
+  const mcp = await start(t, {
+    'GET /tasks/7': () => row,
+    'POST /tasks/7/finish': () => {
+      row.status = 'done';
+      row.team = [{ ...me, id: 22, status: 'done' }];
+      return {};
+    },
+  });
+  for (const team of [[], [me, me], [{ ...me, task: 8 }], [{ ...me, account: 'other' }]]) {
+    row.team = team;
+    await mcp.call('finish_task', confirmed, 'rejected');
+  }
+  row.team = [me];
+  row.operateMenu = ['start'];
+  await mcp.call('finish_task', confirmed, 'rejected');
+  row.operateMenu = ['finish'];
+  await mcp.call('finish_task', { ...confirmed, currentConsumed: 1 }, 'unknown');
+  assert.equal(mcp.requests.filter(p => p === 'POST /tasks/7/finish').length, 1);
 });
 
 test('task transitions preserve owner, use REST v1 hours and verify even after a lost response', async t => {

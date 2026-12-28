@@ -47,12 +47,31 @@ fn hours(value: &Value) -> Option<f64> {
         .filter(|h| h.is_finite() && *h >= 0.0)
 }
 
+// A parallel task has one shared lifecycle, but each member has independent hours.
+pub(crate) fn work_status<'a>(row: &'a Value, work: &'a Value) -> &'a Value {
+    match row["status"].as_str() {
+        Some("wait" | "doing") => &work["status"],
+        _ => &row["status"],
+    }
+}
+
+pub(crate) fn team_allows(row: &Value, action: &str) -> bool {
+    matches!(row["status"].as_str(), Some("wait" | "doing"))
+        && row["operateMenu"]
+            .as_array()
+            .is_some_and(|menu| menu.iter().any(|v| v == action))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Item {
     pub id: u64,
     title: String,
     status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    team_status: Option<String>,
+    #[serde(skip)]
+    team_member_id: Option<u64>,
     priority: Option<u64>,
     #[serde(skip)]
     parent: i64,
@@ -115,6 +134,24 @@ impl Zentao {
             .is_some_and(|name| name.trim().eq_ignore_ascii_case(self.account()))
     }
 
+    pub(crate) fn my_work<'a>(&self, kind: Kind, row: &'a Value) -> Option<&'a Value> {
+        if kind != Kind::Task || row["mode"] != "multi" {
+            return self.mine(row).then_some(row);
+        }
+        // assignedTo can be the viewer in a list and empty in the detail response.
+        let mut matches = row["team"].as_array()?.iter().filter(|m| {
+            m["account"]
+                .as_str()
+                .is_some_and(|a| a.eq_ignore_ascii_case(self.account()))
+        });
+        let member = matches.next()?;
+        (matches.next().is_none()
+            && number(&member["task"]) == Some(record_id(row)?)
+            && record_id(member).is_some()
+            && crate::actions::known_state(Kind::Task, member))
+        .then_some(member)
+    }
+
     pub(crate) fn item(
         &self,
         kind: Kind,
@@ -123,6 +160,8 @@ impl Zentao {
         today: NaiveDate,
     ) -> Option<Item> {
         let id = record_id(row)?;
+        let work = self.my_work(kind, row)?;
+        let multi = kind == Kind::Task && row["mode"] == "multi";
         let deadline = row["deadline"]
             .as_str()
             .and_then(|s| s.get(..10))
@@ -131,7 +170,9 @@ impl Zentao {
         let mut item = Item {
             id,
             title: field(&row["name"]).or_else(|| field(&row["title"]))?,
-            status: field(&row["status"])?.to_ascii_lowercase(),
+            status: field(work_status(row, work))?.to_ascii_lowercase(),
+            team_member_id: record_id(work).filter(|_| multi),
+            team_status: field(&row["status"]).filter(|_| multi),
             priority: number(&row["pri"]).filter(|p| *p > 0),
             parent: row["parent"]
                 .as_i64()
@@ -158,9 +199,9 @@ impl Zentao {
             Kind::Task => {
                 item.execution = field(&row["executionName"]).or_else(|| source.map(String::from));
                 item.hours = Some(json!({
-                    "estimate": hours(&row["estimate"]),
-                    "consumed": hours(&row["consumed"]),
-                    "left": hours(&row["left"]),
+                    "estimate": hours(&work["estimate"]),
+                    "consumed": hours(&work["consumed"]),
+                    "left": hours(&work["left"]),
                 }));
             }
             Kind::Bug => {
@@ -181,6 +222,7 @@ impl Zentao {
                 "name": if kind == Kind::Task { name } else { &i.title },
                 "parentName": parent, "parent": i.parent, "isParent": i.is_parent || i.parent == -1,
                 "status": i.status, "pri": i.priority, "severity": i.severity,
+                "teamStatus": i.team_status, "teamMemberId": i.team_member_id,
                 "deadline": i.deadline, "daysUntilDue": i.days_until_due,
                 "execution": i.execution, "product": i.product, "url": i.url,
                 "estimate": hours["estimate"], "left": hours["left"], "consumed": hours["consumed"],
@@ -253,7 +295,7 @@ impl Zentao {
         let data = self
             .get(&format!("{}/{id}", kind.collection()), &[])
             .await?;
-        if record_id(&data) != Some(id) || deleted(&data) || !self.mine(&data) {
+        if record_id(&data) != Some(id) || deleted(&data) || self.my_work(kind, &data).is_none() {
             return Err("记录不可用或当前未指派给本账号".into());
         }
         let now = Local::now();

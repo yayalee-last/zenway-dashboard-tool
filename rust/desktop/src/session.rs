@@ -18,7 +18,7 @@ fn defaults() -> Value {
     json!({
         "baseUrl":"", "account":"", "password":"", "urlMode":"get",
         "alwaysOnTop":true, "autoLaunch":false, "autoUpdate":true, "intervalSec":180,
-        "displayMode":"ball", "showTopThree":false, "previewSide":"left", "sortMode":"priority"
+        "displayMode":"ball", "previewMode":"top3", "previewSide":"left", "sortMode":"priority"
     })
 }
 
@@ -76,7 +76,8 @@ pub fn merge(settings: &Value, patch: &Value) -> Result<Value, String> {
             "intervalSec" if value.as_u64().is_some_and(|s| (30..=86400).contains(&s)) => {
                 value.clone()
             }
-            "autoLaunch" | "autoUpdate" | "alwaysOnTop" | "showTopThree" if value.is_boolean() => {
+            "autoLaunch" | "autoUpdate" | "alwaysOnTop" if value.is_boolean() => value.clone(),
+            "previewMode" if matches!(value.as_str(), Some("off" | "top3" | "all")) => {
                 value.clone()
             }
             "urlMode" if matches!(value.as_str(), Some("get" | "path")) => value.clone(),
@@ -140,6 +141,9 @@ impl Session {
         if path.try_exists().map_err(|_| "无法检查配置文件")? {
             match read_settings(&path) {
                 Ok(data) => {
+                    if data["previewMode"].is_null() && data["showTopThree"] == false {
+                        settings["previewMode"] = "off".into();
+                    }
                     for key in defaults()
                         .as_object()
                         .unwrap()
@@ -220,6 +224,17 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preview_mode_defaults_to_three_and_validates_settings() {
+        let cfg = defaults();
+        assert_eq!(cfg["previewMode"], "top3");
+        for mode in ["off", "top3", "all"] {
+            let next = merge(&cfg, &json!({"previewMode":mode})).unwrap();
+            assert_eq!(next["previewMode"], mode);
+        }
+        assert!(merge(&cfg, &json!({"previewMode":true})).is_err());
+    }
+
     #[test]
     fn saved_password_is_bound_to_the_original_server_and_account() {
         let cfg = merge(&defaults(), &json!({"baseUrl":"https://example.invalid/z/index.php?m=my", "account":"me", "password":"fixture"})).unwrap();

@@ -9,14 +9,14 @@ Windows x64 绿色版使用 Rust + Tauri 2、系统 WebView2 和原生 HTML/CSS/
 | 路径 | 职责 |
 | --- | --- |
 | `rust/src/main.rs`、`brief.rs` | stdio MCP 默认四项只读工具，可选六项写操作。`--report` 生成只读本地快照与变化简报 |
-| `rust/src/client.rs`、`scan.rs`、`report.rs`、`settings.rs` | 共享认证、查询、本人指派校验、分页统计和 Windows DPAPI 配置 |
+| `rust/src/client.rs`、`scan.rs`、`report.rs`、`settings.rs` | 共享认证、查询、本人指派与并行团队分工校验、分页统计和 Windows DPAPI 配置 |
 | `rust/src/actions.rs`、`details.rs` 及同名子目录 | 写前检查、防重和回查、详情、图片和附件 |
 | `rust/desktop/src/main.rs`、`session.rs` | 桌面命令、连接隔离、轮询、配置、自启和系统打开入口 |
 | `rust/desktop/src/windows.rs`、`windows/` | 悬浮球、面板、预览、托盘、窗口生命周期和多屏定位 |
 | `rust/desktop/src/update.rs`、`update/` | GitHub 版本查询、包选择、校验和 Windows 替换回滚助手 |
 | `rust/desktop/build.rs`、`bridge.js`、`tauri.conf.json` | 构建界面资源、桥接、CSP 和窗口权限 |
 | `renderer/index.html`、`app.js`、`style.css`、`item-order.js` | 主界面、排序、列表、详情、设置和操作弹窗 |
-| `renderer/floating-*`、`renderer/image-preview.*` | 悬浮球、前三条待办和详情大图预览 |
+| `renderer/floating-*`、`renderer/image-preview.*` | 悬浮球、常驻待办范围与滚动预览和详情大图预览 |
 | `start.cmd`、`scripts/pack-rust.mjs` | 启动绿色版、编译两个 EXE，在 `dist/rust/` 生成绿色包和更新清单 |
 | `scripts/release.mjs`、`release-notes.mjs`、`release-notify.mjs`、`notify-release.mjs`、`ship.mjs` | 版本说明、正式发布、企微通知、手动补发和版本提交推送 |
 | `scripts/make-icon.mjs`、`assets/` | 图标生成与图标资源 |

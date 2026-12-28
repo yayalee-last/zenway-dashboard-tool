@@ -43,7 +43,7 @@ impl Zentao {
         let mut seen = HashSet::new();
         let items: Vec<_> = tasks
             .iter()
-            .filter(|row| self.mine(row) && !deleted(row))
+            .filter(|row| !deleted(row))
             .filter_map(|row| self.item(Kind::Task, row, None, today))
             .filter(|item| seen.insert(item.id))
             .collect();
@@ -183,12 +183,9 @@ impl Zentao {
                 let mut invalid = false;
                 let result = self
                     .pages(&path, key, |_, row| {
-                        if self.mine(row) {
-                            match self.item(kind, row, group.name.as_deref(), today) {
-                                Some(item) => items.push(item),
-                                None => invalid = true,
-                            }
-                        } else if kind == Kind::Task || !known_assignee(row) {
+                        if let Some(item) = self.item(kind, row, group.name.as_deref(), today) {
+                            items.push(item);
+                        } else if kind == Kind::Task || self.mine(row) || !known_assignee(row) {
                             invalid = true;
                         }
                     })

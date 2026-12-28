@@ -175,13 +175,21 @@ impl Zentao {
 
     /// The desktop may reassign a visible reference task. ZenTao enforces task
     /// editing and bug permissions, as in the original desktop client.
-    pub async fn action(&self, kind: Kind, id: u64, action: &str, payload: Value) -> Value {
-        self.run_action(kind, id, action, payload, false).await
+    pub async fn action(
+        &self,
+        kind: Kind,
+        id: u64,
+        action: &str,
+        payload: Value,
+        team_member_id: Option<u64>,
+    ) -> Value {
+        self.run_action(kind, id, action, payload, false, team_member_id)
+            .await
     }
 
     /// MCP has a stricter ownership boundary, including assignment and bug actions.
     pub async fn my_action(&self, kind: Kind, id: u64, action: &str, payload: Value) -> Value {
-        self.run_action(kind, id, action, payload, true).await
+        self.run_action(kind, id, action, payload, true, None).await
     }
 
     async fn run_action(
@@ -191,10 +199,12 @@ impl Zentao {
         action: &str,
         input: Value,
         mine_only: bool,
+        team_member_id: Option<u64>,
     ) -> Value {
         if !(1..=MAX_ID).contains(&id) {
             return rejected("操作编号无效", None);
         }
+        let explicit_start = input.get("realStarted").is_some();
         let mut body = match payload::normalize(kind, action, input) {
             Ok(body) => body,
             Err(message) => return rejected(message, None),
@@ -209,16 +219,47 @@ impl Zentao {
             Ok(_) => return rejected("当前详情或状态不可确认，请查看最新详情", None),
             Err(error) => return rejected(&String::from(error), None),
         };
-        if (mine_only || (kind == Kind::Task && action != "assign")) && !self.mine(&current) {
-            return rejected("仅可操作当前明确指派给自己的记录", None);
+        let team = kind == Kind::Task && current["mode"] == "multi";
+        let work = self.my_work(kind, &current);
+        if team
+            && (!matches!(action, "start" | "finish")
+                || !crate::report::team_allows(&current, action))
+        {
+            return rejected(
+                "团队任务仅支持禅道允许的本人开始、完成操作，请刷新详情",
+                None,
+            );
         }
-        let status = current["status"].as_str().unwrap();
+        if (mine_only || (kind == Kind::Task && action != "assign")) && work.is_none() {
+            return rejected("仅可操作本人负责的记录，请刷新详情", None);
+        }
+        let work = work.unwrap_or(&current);
+        if !mine_only && team_member_id != record_id(work).filter(|_| team) {
+            return rejected("任务分工已变化，请刷新后重新确认工时", None);
+        }
+        let status = work["status"].as_str().unwrap();
         let expected = match (kind, action, status) {
             (Kind::Task, "start", "wait") => {
-                body["assignedTo"] = json!(assignee(&current).unwrap());
+                if !team {
+                    body["assignedTo"] = json!(assignee(&current).unwrap());
+                }
                 "doing"
             }
-            (Kind::Task, "finish", "doing") => "done",
+            (Kind::Task, "finish", "wait" | "doing") => {
+                // Keep the team's original start time when a teammate already started it.
+                if team
+                    && !explicit_start
+                    && current["realStarted"]
+                        .as_str()
+                        .is_some_and(|s| !s.is_empty() && !s.starts_with("0000-"))
+                {
+                    body.as_object_mut().unwrap().remove("realStarted");
+                }
+                if team && body["left"].as_f64() != Some(0.0) {
+                    return rejected("完成本人分工时剩余工时须为 0", Some(status));
+                }
+                "done"
+            }
             (Kind::Task, "close", "done") | (Kind::Bug, "close", "resolved") => "closed",
             (Kind::Bug, "resolve", "active") => "resolved",
             (Kind::Task, "assign", _) => {
@@ -239,6 +280,7 @@ impl Zentao {
                         if record_id(&row) == Some(id)
                             && known_state(kind, &row)
                             && row["status"] == status
+                            && row["mode"] != "multi"
                             && assignee(&row) == assignee(&current)
                             && (!mine_only || self.mine(&row)) => {}
                     _ => return rejected("人员查询期间任务已变化或无法确认，请重新打开详情", None),
@@ -285,7 +327,17 @@ impl Zentao {
             Ok(row) if record_id(&row) == Some(id) && known_state(kind, &row) => row,
             _ => return unknown(None),
         };
-        let actual = verified["status"].as_str().unwrap();
+        let actual = if team {
+            let Some(after) = self.my_work(kind, &verified) else {
+                return unknown(None);
+            };
+            if verified["mode"] != "multi" || record_id(after) != record_id(work) {
+                return unknown(None);
+            }
+            after["status"].as_str().unwrap()
+        } else {
+            verified["status"].as_str().unwrap()
+        };
         // ZenTao 22.6 can finish a task immediately when started with no hours left.
         let completed = action == "start" && body["left"].as_f64() == Some(0.0) && actual == "done";
         if (actual != expected && !completed)

@@ -19,6 +19,10 @@ async function fixture(t, displayMode = 'panel') {
   const bug = { id: 9, title: 'fixture-bug', assignedTo: 'fixture', status: 'active', pri: 2, steps: 'fixture-steps',
     actions: [{ action: 'commented', comment: '<p>[视频</p>', files: { 94: { id: '94', title: 'comment.mp4', size: 5 } } }] };
   const state = { task, bug, writes: 0, downloads: 0, commentDownloads: 0, partial: false };
+  const share = { id: 31, task: 10, account: 'fixture', left: 11, status: 'wait' };
+  const team = { id: 10, name: 'fixture-team', mode: 'multi', status: 'wait', pri: 3, left: 22,
+    assignedTo: null, operateMenu: ['start', 'finish'], team: [{ ...share, id: 32, account: 'other' }, share] };
+  const tasks = displayMode === 'ball' ? [task, { ...task, id: 8, name: 'extra' }, team] : [task];
   const server = createServer(async (req, res) => {
     const path = req.url.split('?')[0].replace(/^\/api.php\/v1\//, '');
     const send = data => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(data));
@@ -32,9 +36,20 @@ async function fixture(t, displayMode = 'panel') {
       task.status = 'doing';
       return send({});
     }
+    if (path === 'tasks/10/finish' && req.method === 'POST') {
+      let bytes = '';
+      for await (const chunk of req) bytes += chunk;
+      state.writes++;
+      const body = JSON.parse(bytes);
+      if (body.currentConsumed !== 11 || body.left !== 0 || 'assignedTo' in body) return res.writeHead(400).end();
+      team.status = 'doing';
+      Object.assign(share, { status: 'done', left: 0, consumed: 11 });
+      return send({});
+    }
     if (req.method !== 'GET') return res.writeHead(405).end();
     switch (path) {
-      case 'tasks': return send({ total: 1, tasks: [task] });
+      case 'tasks': return send({ total: tasks.length, tasks });
+      case 'tasks/10': return send(team);
       case 'tasks/7': return send(task);
       case 'executions': return send({ total: 0, executions: [] });
       case 'products': return state.partial ? res.writeHead(503).end() : send({ total: 1, products: [{ id: 3 }] });
@@ -49,7 +64,7 @@ async function fixture(t, displayMode = 'panel') {
   await once(server, 'listening');
   const config = join(home, 'config.json');
   await writeFile(config, JSON.stringify({ account: 'fixture', password: 'test-secret', displayMode,
-    autoUpdate: false, showTopThree: true, baseUrl: `http://127.0.0.1:${server.address().port}` }));
+    autoUpdate: false, ...(displayMode === 'ball' ? { previewMode: 'all' } : { showTopThree: false }), baseUrl: `http://127.0.0.1:${server.address().port}` }));
   const env = { ...process.env, ZENTAO_WIDGET_HOME: home, ZENTAO_MCP_CONFIG: config,
     ZENTAO_MCP_ALLOW_WRITE: '0', NO_PROXY: '*', APPDATA: home, LOCALAPPDATA: home,
     WEBVIEW2_USER_DATA_FOLDER: join(home, 'webview') };
@@ -106,12 +121,13 @@ for (const mode of ['panel', 'ball']) {
       if (mode === 'panel') {
         const saved = JSON.parse(await readFile(f.config, 'utf8'));
         assert.ok(saved.protectedPassword && !saved.password);
+        assert.equal(saved.previewMode, 'off');
         assert.equal(f.writes, 1);
         assert.equal(f.task.status, 'doing');
       } else {
         assert.equal(f.downloads, 1);
         assert.equal(f.commentDownloads, 1);
-        assert.equal(f.writes, 0);
+        assert.equal(f.writes, 1);
       }
     });
 }

@@ -154,6 +154,15 @@ function renderEmpty(title, sub, btnText) {
   return box;
 }
 
+function taskActions(it) {
+  const status = String(it.status).toLowerCase();
+  const actions = [];
+  if (status === 'wait' && it.canStart !== false) actions.push(['start', '开始']);
+  if ((status === 'wait' || status === 'doing') && it.canFinish !== false) actions.push(['finish', '完成']);
+  if (status === 'done' && !it.teamStatus) actions.push(['close', '关闭']);
+  return actions;
+}
+
 function renderItem(it) {
   if (it.kind === 'bug') return renderBugItem(it);
 
@@ -194,6 +203,7 @@ function renderItem(it) {
   meta.append(pri);
 
   meta.append(el('span', `tag ${statusLower}`, STATUS_LABEL[statusLower] || it.status || ''));
+  if (it.teamStatus) meta.append(el('span', 'tag', '团队 · 我'));
 
   if (it.left > 0) meta.append(el('span', null, `剩 ${it.left}h`));
 
@@ -206,11 +216,8 @@ function renderItem(it) {
   body.append(meta);
   row.append(body);
 
-  // 快速流转：未开始 → 开始；进行中 → 完成；已完成 → 关闭
   const acts = el('div', 'acts');
-  if (statusLower === 'wait') acts.append(mkAct('开始', 'start', it));
-  else if (statusLower === 'doing') acts.append(mkAct('完成', 'finish', it));
-  else if (statusLower === 'done') acts.append(mkAct('关闭', 'close', it));
+  for (const [action, label] of taskActions(it)) acts.append(mkAct(label, action, it));
   if (acts.children.length) row.append(acts);
 
   row.addEventListener('click', () => {
@@ -444,13 +451,15 @@ function openTaskAction(action, it) {
   const closing = action === 'close';
   const assigning = action === 'assign';
   $('tm-title').textContent = assigning ? '快速指派' : closing ? '关闭任务' : finishing ? '完成任务' : '开始任务';
+  if (it.teamStatus) $('tm-title').textContent = finishing ? '完成我的分工' : '开始我的分工';
+  $('tm-left').disabled = Boolean(it.teamStatus && finishing);
   $('tm-hours').hidden = closing || assigning;
   $('tm-assign').hidden = !assigning;
   $('tm-close-note').hidden = !closing;
   $('tm-task').textContent = it.name;
   $('tm-consumed-label').textContent = finishing ? '本次消耗（小时）' : '预计消耗（小时）';
   $('tm-consumed').value = finishing ? String(it.left || 0) : '0.5';
-  $('tm-left').value = finishing ? '0' : String(it.left || 72);
+  $('tm-left').value = finishing ? '0' : String(it.teamStatus ? it.left : it.left || 72);
   $('tm-err').hidden = true;
   $('tm-ok').disabled = locked || uncertain || assigning;
   $('tm-ok').textContent = locked ? '请求处理中…' : assigning ? '确认指派' : '确认';
@@ -550,7 +559,9 @@ async function confirmTaskAction() {
   const payload = action === 'assign' ? { assignedTo: session.assignedTo } : action === 'close' ? { closedReason: 'done' }
     : action === 'finish' ? { currentConsumed: consumed, left } : { consumed, left };
   let r;
-  try { r = await window.zt.taskAction({ id: it.id, action, payload }); }
+  const request = { id: it.id, action, payload };
+  if (it.teamStatus) request.teamMemberId = it.teamMemberId;
+  try { r = await window.zt.taskAction(request); }
   catch (e) { r = { ok: false, outcome: 'unknown', error: e?.message || '请求结果未知' }; }
   taskWrites.delete(key);
   const current = pending === session && session.token === taskDialogSeq && !$('task-modal').hidden;
@@ -865,8 +876,9 @@ function renderDetail(t) {
   };
   kv('所属迭代', t.executionName);
   kv('模块', t.moduleTitle);
-  kv('指派给', t.assignedRealname || '负责人未知', false, t.canAssign === true ? () => openTaskAction('assign', t) : null);
-  kv('工时 预计/已耗/剩', `${t.estimate || 0} / ${t.consumed || 0} / ${t.left || 0} h`, true);
+  kv('指派给', t.teamStatus ? '团队' : t.assignedRealname || '负责人未知', false, t.canAssign === true ? () => openTaskAction('assign', t) : null);
+  if (t.teamStatus) kv('团队状态', STATUS_LABEL[t.teamStatus] || t.teamStatus);
+  kv(t.teamStatus && t.isMine ? '我的预计/已耗/剩' : '工时 预计/已耗/剩', `${t.estimate || 0} / ${t.consumed || 0} / ${t.left || 0} h`, true);
   kv('截止', t.deadline || '未设置');
   kv('创建', `${t.openedBy || ''}${t.openedDate ? ` · ${fmtDT(t.openedDate)}` : ''}`);
   if (t.realStarted) kv('开始', fmtDT(t.realStarted));
@@ -918,12 +930,12 @@ function renderDetail(t) {
   // 底部动作
   const foot = $('dt-foot');
   foot.replaceChildren();
-  const act = st === 'wait' ? ['start', '开始任务'] : st === 'doing' ? ['finish', '完成任务']
-    : st === 'done' ? ['close', '关闭任务'] : null;
-  if (act && t.isMine === true && t.readOnly === false) {
-    const b = el('button', 'btn primary', act[1]);
-    b.addEventListener('click', () => openTaskAction(act[0], t));
-    foot.append(b);
+  if (t.isMine === true && t.readOnly === false) {
+    taskActions(t).forEach(([action, label], index) => {
+      const b = el('button', index ? 'btn ghost' : 'btn primary', label + (t.teamStatus ? '我的分工' : '任务'));
+      b.addEventListener('click', () => openTaskAction(action, t));
+      foot.append(b);
+    });
   }
   const open = el('button', 'btn ghost', '浏览器打开');
   open.addEventListener('click', () => window.zt.open(t.url || taskUrl(t.id)));
@@ -1230,6 +1242,12 @@ function syncPin() {
 
 /* ---------------- 设置 ---------------- */
 
+function syncPreviewSettings() {
+  const panel = $('f-displayMode').value === 'panel';
+  $('f-previewMode').disabled = panel;
+  $('f-previewSide').disabled = panel || $('f-previewMode').value === 'off';
+}
+
 function openSettings() {
   $('f-baseUrl').value = S.cfg.baseUrl || '';
   $('f-account').value = S.cfg.account || '';
@@ -1239,9 +1257,10 @@ function openSettings() {
   $('f-alwaysOnTop').checked = Boolean(S.cfg.alwaysOnTop);
   $('f-autoLaunch').checked = Boolean(S.cfg.autoLaunch);
   $('f-autoUpdate').checked = S.cfg.autoUpdate !== false;
-  $('f-showTopThree').checked = Boolean(S.cfg.showTopThree);
+  $('f-previewMode').value = S.cfg.previewMode;
   $('f-previewSide').value = S.cfg.previewSide || 'left';
   $('f-displayMode').value = S.cfg.displayMode || 'ball';
+  syncPreviewSettings();
   updateNote('');
   // 后台已经探到新版本的话，打开设置就把话说清楚，别让人自己去猜
   if (S.up && S.up.hasUpdate && S.up.latest) {
@@ -1302,7 +1321,7 @@ function readForm() {
     alwaysOnTop: $('f-alwaysOnTop').checked,
     autoLaunch: $('f-autoLaunch').checked,
     autoUpdate: $('f-autoUpdate').checked,
-    showTopThree: $('f-showTopThree').checked,
+    previewMode: $('f-previewMode').value,
     previewSide: $('f-previewSide').value,
     displayMode: $('f-displayMode').value,
   };
@@ -1379,6 +1398,8 @@ function bind() {
   $('btn-test').addEventListener('click', testConn);
   $('btn-save').addEventListener('click', saveSettings);
   $('f-baseUrl').addEventListener('input', updateBaseHint);
+  $('f-displayMode').addEventListener('change', syncPreviewSettings);
+  $('f-previewMode').addEventListener('change', syncPreviewSettings);
 
   $('dt-back').addEventListener('click', closeDetail);
   $('dt-copy').addEventListener('click', async () => {

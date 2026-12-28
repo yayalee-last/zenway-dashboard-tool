@@ -2,6 +2,8 @@
 
 window.ztPreview.onItems((items) => {
   const list = document.getElementById('preview-list');
+  document.getElementById('preview-title').textContent = `待办 · ${items.length} 项`;
+  const scrollTop = list.scrollTop;
   list.replaceChildren();
   items.forEach((item, index) => {
     const row = document.createElement('li');
@@ -22,4 +24,5 @@ window.ztPreview.onItems((items) => {
     row.append(button);
     list.append(row);
   });
+  list.scrollTop = scrollTop;
 });
