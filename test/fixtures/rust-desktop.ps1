@@ -61,6 +61,8 @@ if ($Mode -eq 'panel') {
   Invoke-WidgetControl '#btn-hide'
   Invoke-WidgetControl '@fixture-bug'
   $null = Wait-WidgetControl 'fixture-steps'
+  Invoke-WidgetControl '@comment.mp4'
+  Invoke-WidgetControl '@comment.mp4'
   Invoke-WidgetControl '#dt-back'
 }
 Write-Output "Verified $Mode"

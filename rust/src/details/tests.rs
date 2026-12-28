@@ -194,6 +194,34 @@ async fn bug_history_and_steps_use_only_sanitized_html_and_verified_images() {
 }
 
 #[tokio::test]
+async fn comment_files_are_scoped_to_visible_history_and_rechecked_before_cache_use() {
+    let server = Server::local(|path, count| match path {
+        "tasks/7" if count > 2 => data(json!({"id":7, "actions":[]})),
+        "tasks/7" => data(json!({"id":7, "actions":{
+            "1":{"action":"commented", "files":[{"id":4,"title":"clip.mp4","size":5},
+                {"id":5,"title":"deleted.txt","deleted":"1"}, {"title":"missing.txt"}]},
+            "2":{"action":"mentioned", "files":[{"id":6,"title":"hidden.txt"}]}
+        }})),
+        "files/4" => response(200, ATTACHMENT, "hello"),
+        _ => response(404, "", ""),
+    })
+    .await;
+    let client = server.client("dev");
+    let task = client.desktop_detail(Kind::Task, 7).await.unwrap();
+    assert_eq!(task["files"], json!([]));
+    assert_eq!(
+        task["history"][0]["files"],
+        json!([{"id":4,"name":"clip.mp4"}])
+    );
+    assert_eq!(server.count("files/4"), 0);
+    let cache = tempfile::tempdir().unwrap();
+    let open = || client.attachment(Kind::Task, 7, 4, cache.path());
+    assert_eq!(open().await.unwrap().file_name().unwrap(), "clip.mp4");
+    assert!(open().await.is_err());
+    assert_eq!(server.count("files/4"), 1);
+}
+
+#[tokio::test]
 async fn cache_is_scoped_and_validated_before_every_open() {
     let server = Server::local(|path, count| match path {
         "tasks/7" if count == 6 => response(403, "", "sensitive"),

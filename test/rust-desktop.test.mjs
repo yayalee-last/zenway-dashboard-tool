@@ -16,8 +16,9 @@ async function fixture(t, displayMode = 'panel') {
   const home = await mkdtemp(join(tmpdir(), 'zt-portable-'));
   const task = { id: 7, name: 'fixture-task', assignedTo: 'fixture', status: 'wait', pri: 1, left: 3.5,
     desc: '<b>fixture-description</b>', files: [{ id: 93, title: 'sample.txt', size: 5 }] };
-  const bug = { id: 9, title: 'fixture-bug', assignedTo: 'fixture', status: 'active', pri: 2, steps: 'fixture-steps' };
-  const state = { task, bug, writes: 0, downloads: 0, partial: false };
+  const bug = { id: 9, title: 'fixture-bug', assignedTo: 'fixture', status: 'active', pri: 2, steps: 'fixture-steps',
+    actions: [{ action: 'commented', comment: '<p>[视频</p>', files: { 94: { id: '94', title: 'comment.mp4', size: 5 } } }] };
+  const state = { task, bug, writes: 0, downloads: 0, commentDownloads: 0, partial: false };
   const server = createServer(async (req, res) => {
     const path = req.url.split('?')[0].replace(/^\/api.php\/v1\//, '');
     const send = data => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(data));
@@ -40,6 +41,7 @@ async function fixture(t, displayMode = 'panel') {
       case 'products/3/bugs': return send({ total: 1, bugs: [bug] });
       case 'bugs/9': return send(bug);
       case 'files/93': state.downloads++; return res.writeHead(200, { 'content-type': 'text/plain', 'content-disposition': 'attachment; filename="sample.txt"' }).end('hello');
+      case 'files/94': state.commentDownloads++; return res.writeHead(200, { 'content-disposition': 'attachment' }).end('video');
       default: return res.writeHead(404).end();
     }
   });
@@ -108,6 +110,7 @@ for (const mode of ['panel', 'ball']) {
         assert.equal(f.task.status, 'doing');
       } else {
         assert.equal(f.downloads, 1);
+        assert.equal(f.commentDownloads, 1);
         assert.equal(f.writes, 0);
       }
     });

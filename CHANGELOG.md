@@ -4,6 +4,14 @@
 
 ## 未发布
 
+## [0.3.27](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.26...v0.3.27) — 2026-12-28
+
+### 修复
+
+- 修复任务和缺陷动态中看不到备注附件的问题。现在可以在对应备注下点击文件名打开视频、文档等附件，只有附件的备注也能显示。
+
+使用 Rust 版 v0.3.26 可直接在挂件底部点击「更新」。如有会话正在使用同目录的 `zentao-mcp.exe`，请先断开这些会话。
+
 ## [0.3.26](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.25...v0.3.26) — 2026-12-15
 
 ### 从旧版切换

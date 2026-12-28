@@ -64,6 +64,20 @@ fn entries(value: &Value) -> Vec<(Option<u64>, &Value)> {
     }
 }
 
+fn history_actions(row: &Value, kind: Kind) -> Vec<&Value> {
+    let limit = match kind {
+        Kind::Task => 10,
+        Kind::Bug => 12,
+    };
+    entries(&row["actions"])
+        .into_iter()
+        .rev()
+        .map(|(_, action)| action)
+        .filter(|a| a.is_object() && a["action"] != "mentioned" && !deleted(a))
+        .take(limit)
+        .collect()
+}
+
 impl Zentao {
     async fn desktop_record(&self, kind: Kind, id: u64) -> Result<Value, String> {
         if !valid_id(id) {
@@ -82,9 +96,9 @@ impl Zentao {
     pub async fn desktop_detail(&self, kind: Kind, id: u64) -> Result<Value, String> {
         let confirm = self.begin_read(kind, id);
         let row = self.desktop_record(kind, id).await?;
-        let (name, body, limit) = match kind {
-            Kind::Task => ("task", "desc", 10),
-            Kind::Bug => ("bug", "steps", 12),
+        let (name, body) = match kind {
+            Kind::Task => ("task", "desc"),
+            Kind::Bug => ("bug", "steps"),
         };
         let known = crate::actions::known_state(kind, &row);
         let mut detail = match kind {
@@ -104,7 +118,7 @@ impl Zentao {
         }
         detail["files"] = files::list(&row);
         let (html, history) =
-            rich_text::render(self, text(&row[body]), &row["actions"], limit).await;
+            rich_text::render(self, text(&row[body]), history_actions(&row, kind)).await;
         detail[body] = html.into();
         detail["history"] = history;
         if known {

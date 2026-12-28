@@ -162,7 +162,10 @@ impl Zentao {
             return Err("附件编号无效".into());
         }
         let row = self.desktop_record(kind, id).await?;
-        let mut matches = files(&row).filter(|(n, _)| *n == file_id);
+        let actions = super::history_actions(&row, kind);
+        let mut matches = files(&row)
+            .chain(actions.into_iter().flat_map(files))
+            .filter(|(n, _)| *n == file_id);
         let (_, file) = matches.next().ok_or("此任务或缺陷已无该附件，请刷新详情")?;
         if !known_not_deleted(&row) || matches.next().is_some() {
             return Err("附件归属无法确认，请刷新详情".into());

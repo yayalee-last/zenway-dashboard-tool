@@ -8,7 +8,7 @@ use regex::{Captures, Regex};
 use reqwest::Url;
 use serde_json::{Value, json};
 
-use super::{Zentao, entries, text, user_name, valid_id};
+use super::{Zentao, files, text, user_name, valid_id};
 
 const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_IMAGES: usize = 12;
@@ -125,19 +125,7 @@ fn action_text(desc: &str) -> String {
         .join(" ")
 }
 
-pub(super) async fn render(
-    client: &Zentao,
-    body: &str,
-    actions: &Value,
-    limit: usize,
-) -> (String, Value) {
-    let actions: Vec<_> = entries(actions)
-        .into_iter()
-        .rev()
-        .map(|(_, a)| a)
-        .filter(|a| a.is_object() && a["action"] != "mentioned")
-        .take(limit)
-        .collect();
+pub(super) async fn render(client: &Zentao, body: &str, actions: Vec<&Value>) -> (String, Value) {
     let clean = sanitizer(client.base_url());
     let fragments: Vec<_> = std::iter::once(body)
         .chain(actions.iter().map(|a| text(&a["comment"])))
@@ -184,7 +172,7 @@ pub(super) async fn render(
             json!({
                 "actor": user_name(&action["actor"]), "date": text(&action["date"]),
                 "action": text(&action["action"]), "text": action_text(text(&action["desc"])),
-                "comment": comment,
+                "comment": comment, "files": files::list(action),
             })
         })
         .collect();

@@ -806,6 +806,26 @@ function renderAttachments(body, files, kind, id) {
   }
 }
 
+function renderHistory(body, history, kind, id) {
+  if (!history?.length) return;
+  body.append(el('div', 'dt-h', '动态'));
+  const log = el('div', 'dt-log');
+  for (const h of history) {
+    const lg = el('div', 'lg');
+    lg.append(el('b', null, h.actor || '系统'));
+    lg.append(document.createTextNode(` ${fmtDT(h.date)}`));
+    if (h.text) lg.append(el('div', null, h.text));
+    if (h.comment) {
+      const c = el('span', 'cmt');
+      c.innerHTML = h.comment;
+      lg.append(c);
+    }
+    renderAttachments(lg, h.files, kind, id);
+    log.append(lg);
+  }
+  body.append(log);
+}
+
 function renderDetail(t) {
   const body = $('dt-body');
   const st = String(t.status || '').toLowerCase();
@@ -893,24 +913,7 @@ function renderDetail(t) {
   const notice = childrenNotice(t);
   if (notice) body.append(el('div', 'dt-empty', notice));
 
-  // 动态
-  if (t.history && t.history.length) {
-    body.append(el('div', 'dt-h', '动态'));
-    const log = el('div', 'dt-log');
-    for (const h of t.history) {
-      const lg = el('div', 'lg');
-      lg.append(el('b', null, h.actor || '系统'));
-      lg.append(document.createTextNode(` ${fmtDT(h.date)}`));
-      if (h.text) lg.append(el('div', null, h.text));
-      if (h.comment) {
-        const c = el('span', 'cmt');
-        c.innerHTML = h.comment;
-        lg.append(c);
-      }
-      log.append(lg);
-    }
-    body.append(log);
-  }
+  renderHistory(body, t.history, 'task', t.id);
 
   // 底部动作
   const foot = $('dt-foot');
@@ -986,23 +989,7 @@ function renderBugDetail(b) {
 
   renderAttachments(body, b.files, 'bug', b.id);
 
-  if (b.history && b.history.length) {
-    body.append(el('div', 'dt-h', '动态'));
-    const log = el('div', 'dt-log');
-    for (const h of b.history) {
-      const lg = el('div', 'lg');
-      lg.append(el('b', null, h.actor || '系统'));
-      lg.append(document.createTextNode(` ${fmtDT(h.date)}`));
-      if (h.text) lg.append(el('div', null, h.text));
-      if (h.comment) {
-        const c = el('span', 'cmt');
-        c.innerHTML = h.comment;
-        lg.append(c);
-      }
-      log.append(lg);
-    }
-    body.append(log);
-  }
+  renderHistory(body, b.history, 'bug', b.id);
 
   const foot = $('dt-foot');
   foot.replaceChildren();
