@@ -213,7 +213,7 @@ impl ZentaoServer {
         self.write(Kind::Task, "start", args).await
     }
 
-    /// 完成本人未开始或进行中的任务。并行团队任务只完成本人分工，currentConsumed 填个人本次消耗，left 须为 0。
+    /// 完成本人进行中的个人任务，或禅道允许完成的本人并行团队分工。分工未开始也可完成，currentConsumed 填个人本次消耗，left 须为 0。
     #[tool(input_schema = write_schema(&["currentConsumed", "left", "realStarted", "finishedDate", "comment"], &[]), annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false))]
     async fn finish_task(&self, args: JsonObject) -> CallToolResult {
         self.write(Kind::Task, "finish", args).await

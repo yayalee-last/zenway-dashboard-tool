@@ -4,6 +4,16 @@
 
 ## 未发布
 
+## [0.3.29](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.28...v0.3.29) — 2026-12-29
+
+### 修复
+
+- 修复未开始的个人任务同时显示「开始」和「完成」的问题。挂件和 MCP 恢复个人任务先开始、再完成的流程。禅道允许时，仍可直接完成本人未开始的并行团队分工。
+
+### 更新提示
+
+- 在挂件底部点击「更新」即可安装。如果有会话正在使用同目录的 `zentao-mcp.exe`，请先断开这些会话，更新后再连接。
+
 ## [0.3.28](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.27...v0.3.28) — 2026-12-28
 
 ### 更新内容

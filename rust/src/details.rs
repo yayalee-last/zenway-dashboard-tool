@@ -155,7 +155,7 @@ impl Zentao {
             "assignedTo": account(&row["assignedTo"]), "assignedRealname": assignee_name(row),
             "isMine": mine, "readOnly": !mine, "canAssign": known && !multi,
             "canStart": mine && (!multi || team_allows(row, "start")),
-            "canFinish": mine && (!multi || team_allows(row, "finish")),
+            "canFinish": mine && if multi { team_allows(row, "finish") } else { row["status"] == "doing" },
             "storyID": number(&row["storyID"]).or_else(|| number(&row["story"])).unwrap_or_default(),
             "parent": parent, "isParent": u8::from(is_parent), "parentName": text(&row["parentName"]),
             "parentUrl": (parent > 0).then(|| self.link("task", parent as u64)),

@@ -158,7 +158,7 @@ function taskActions(it) {
   const status = String(it.status).toLowerCase();
   const actions = [];
   if (status === 'wait' && it.canStart !== false) actions.push(['start', '开始']);
-  if ((status === 'wait' || status === 'doing') && it.canFinish !== false) actions.push(['finish', '完成']);
+  if ((status === 'doing' || (it.teamStatus && status === 'wait')) && it.canFinish !== false) actions.push(['finish', '完成']);
   if (status === 'done' && !it.teamStatus) actions.push(['close', '关闭']);
   return actions;
 }

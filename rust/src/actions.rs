@@ -245,6 +245,9 @@ impl Zentao {
                 }
                 "doing"
             }
+            (Kind::Task, "finish", "wait") if !team => {
+                return rejected("请先开始个人任务，再执行完成操作", Some(status));
+            }
             (Kind::Task, "finish", "wait" | "doing") => {
                 // Keep the team's original start time when a teammate already started it.
                 if team

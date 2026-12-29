@@ -24,6 +24,19 @@ function taskFixture(details) {
 }
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
+test('personal tasks must start before finish is available in the list and detail', () => {
+  const { ui } = taskFixture([]);
+  for (const [status, action, label] of [['wait', 'start', '开始任务'], ['doing', 'finish', '完成任务'], ['done', 'close', '关闭任务']]) {
+    const item = task(7, status, 'Me', { kind: 'task' });
+    const row = ui.row(item);
+    for (const name of ['start', 'finish', 'close']) {
+      assert.equal(row.querySelectorAll(`.${name}`).length, Number(name === action), `${status}: ${name}`);
+    }
+    ui.renderDetail(item);
+    assert.deepEqual(ui.node('dt-foot').children.map(button => button.textContent), [label, '浏览器打开']);
+  }
+});
+
 test('waiting team task can finish my share directly without closing the team task', async () => {
   const item = task(7, 'wait', 'Me', { kind: 'task', teamStatus: 'wait', teamMemberId: 21, left: 11, canAssign: false });
   const { ui } = taskFixture([item]);

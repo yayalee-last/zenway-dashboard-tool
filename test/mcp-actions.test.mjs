@@ -207,6 +207,7 @@ test('all MCP writes check fresh ownership, status, deleted flag and record id',
   routes['GET /tasks/7'] = { ...task, status: 'done' };
   await mcp.call('finish_task', confirmed, 'rejected');
   routes['GET /tasks/7'] = task;
+  await mcp.call('finish_task', confirmed, 'rejected');
   await mcp.call('close_task', confirmed, 'rejected');
   assert.ok(mcp.requests.slice(1).every(path => path.startsWith('GET /tasks/') || path.startsWith('GET /bugs/')));
 });
