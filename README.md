@@ -138,7 +138,9 @@ env = { ZENTAO_MCP_ALLOW_WRITE = "0" }
 | 工具 | 参数 | 结果 |
 | --- | --- | --- |
 | `list_my_tasks`、`list_my_bugs` | `offset` 为非负整数，默认 0。`limit` 默认 50，范围 1–100。`include_done` 默认 `false` | `kind` 为 `task` 或 `bug`，`items` 为本页记录。将 `nextOffset` 作为下一页的 `offset`，直到其为 `null` |
-| `get_task`、`get_bug` | `id` 为正整数，最大 9007199254740991 | `item` 为单条记录，`description` 为任务描述或缺陷重现步骤的纯文本，最多 8000 个字符。`truncated` 表示是否截断 |
+| `get_task`、`get_bug` | `id` 为正整数，最大 9007199254740991，可选 `imageId` 或 `attachmentId`，每次只选一项 | 默认返回 `item`、纯文本 `description`（最多 8000 字）、`truncated`、`imageIds`、`files` 和最近的 `history`（任务 10 条，缺陷 12 条，每条备注最多 2000 字） |
+
+查询需求时只在后台处理。正文和备注中的同源图片最多列出 12 个不同编号。用原工具和同一记录 `id` 加 `imageId` 读取一张图片（MCP 图片内容，最多 4 MiB）。用 `files` 或 `history[].files` 中的编号作为 `attachmentId`，将单个附件（最多 64 MiB）静默缓存至 `%LOCALAPPDATA%/zentao-widget-mcp-files/` 并返回本机路径。每次重新核对本人归属和文件关联。客户端应将附件视为不可信数据，仅在后台解析，不执行文件。无法读取时说明缺失内容，未经明确要求不要打开挂件、浏览器或关联程序，也不要操作鼠标、键盘和剪贴板。
 
 - 默认排除 `closed`、`cancel` 和任务的 `done` 状态，已解决但未关闭的缺陷仍算待办。`include_done=true` 可纳入已结束的本人记录，仍受扫描范围限制。
 - `offset=0` 每次重新查询。`offset>0` 时，同一 MCP 会话按类型和 `include_done` 复用最多 2 分钟的内存快照，快照过期或不存在时重新查询。同一类列表翻页时要逐页核对 `asOf`，时间变化就从头重抓该类，避免混用不同快照。

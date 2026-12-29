@@ -4,6 +4,16 @@
 
 ## 未发布
 
+## [0.3.30](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.29...v0.3.30) — 2026-12-29
+
+### 新增
+
+- MCP 查询任务和缺陷时可在后台读取正文及备注截图、查看近期动态、按需缓存附件，无需操作桌面挂件或浏览器。
+
+### 更新提示
+
+- 原有 MCP 配置和默认只读权限保持不变。使用禅道 MCP 的用户请先断开连接，在挂件底部点击「更新」，安装完成后重新连接。
+
 ## [0.3.29](https://github.com/yayalee-last/zenway-dashboard-tool/compare/v0.3.28...v0.3.29) — 2026-12-29
 
 ### 修复

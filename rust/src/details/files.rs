@@ -162,12 +162,44 @@ impl Zentao {
             return Err("附件编号无效".into());
         }
         let row = self.desktop_record(kind, id).await?;
-        let actions = super::history_actions(&row, kind);
-        let mut matches = files(&row)
+        self.cache_attachment(kind, id, file_id, cache_root, &row, u64::MAX)
+            .await
+    }
+
+    pub async fn detail_attachment(
+        &self,
+        kind: Kind,
+        id: u64,
+        file_id: u64,
+    ) -> Result<PathBuf, String> {
+        let row = self.desktop_record(kind, id).await?;
+        if self.my_work(kind, &row).is_none() {
+            return Err("记录不可用或当前未指派给本账号".into());
+        }
+        let root = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .ok_or("缺少有效的本地缓存目录")?
+            .join("zentao-widget-mcp-files");
+        self.cache_attachment(kind, id, file_id, &root, &row, 64 * 1024 * 1024)
+            .await
+    }
+
+    async fn cache_attachment(
+        &self,
+        kind: Kind,
+        id: u64,
+        file_id: u64,
+        cache_root: &Path,
+        row: &Value,
+        limit: u64,
+    ) -> Result<PathBuf, String> {
+        let actions = super::history_actions(row, kind);
+        let mut matches = files(row)
             .chain(actions.into_iter().flat_map(files))
             .filter(|(n, _)| *n == file_id);
         let (_, file) = matches.next().ok_or("此任务或缺陷已无该附件，请刷新详情")?;
-        if !known_not_deleted(&row) || matches.next().is_some() {
+        if !known_not_deleted(row) || matches.next().is_some() {
             return Err("附件归属无法确认，请刷新详情".into());
         }
         let name = filename(file)?;
@@ -175,6 +207,9 @@ impl Zentao {
             None | Some(Value::Null) => None,
             Some(size) => Some(number(size).ok_or("附件大小无效，请刷新详情")?),
         };
+        if size.is_some_and(|n| n > limit) {
+            return Err("附件超过后台读取上限 64 MiB".into());
+        }
         let key = serde_json::to_vec(&(
             self.base_url(),
             self.account().to_lowercase(),
@@ -200,12 +235,12 @@ impl Zentao {
             if !cached.is_file() {
                 return Err(INVALID_CACHE.into());
             }
-            if size.is_none_or(|n| n == cached.len()) {
+            if cached.len() <= limit && size.is_none_or(|n| n == cached.len()) {
                 return Ok(path);
             }
         }
         let response = self.file_response(file_id).await?;
-        save(response, size, &folder, &path).await?;
+        save(response, size, limit, &folder, &path).await?;
         Ok(path)
     }
 }
@@ -213,6 +248,7 @@ impl Zentao {
 async fn save(
     mut response: Response,
     size: Option<u64>,
+    limit: u64,
     folder: &Path,
     path: &Path,
 ) -> Result<(), String> {
@@ -239,6 +275,9 @@ async fn save(
     let mut magic = Vec::with_capacity(2);
     while let Some(chunk) = response.chunk().await.map_err(|_| "附件下载中断，请重试")? {
         written += chunk.len() as u64;
+        if written > limit {
+            return Err("附件超过后台读取上限 64 MiB".into());
+        }
         if size.is_some_and(|n| written > n) {
             return Err(SIZE_ERROR.into());
         }

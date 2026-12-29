@@ -5017,7 +5017,7 @@ dependencies = [
 
 [[package]]
 name = "zentao-desktop"
-version = "0.3.29"
+version = "0.3.30"
 dependencies = [
  "arboard",
  "futures",

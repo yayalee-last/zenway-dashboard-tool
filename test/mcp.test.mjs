@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -57,7 +57,7 @@ async function start(t, routes = {}) {
       assert.ok(route, `Unexpected request ${path}`);
       const reply = typeof route === 'function' ? route(url.searchParams) : route;
       const [status, data, headers] = Array.isArray(reply) ? reply : [200, reply];
-      res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(data));
+      res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(Buffer.isBuffer(data) ? data : JSON.stringify(data));
     } catch (error) {
       requestError ??= error;
       res.writeHead(500).end();
@@ -122,7 +122,7 @@ async function start(t, routes = {}) {
   send({ method: 'notifications/initialized' });
   const invoke = (name, args = {}) => request('tools/call', { name, arguments: args });
   return {
-    baseUrl, requests,
+    baseUrl, requests, invoke, dir,
     async tools() {
       return (await request('tools/list')).result.tools;
     },
@@ -142,6 +142,41 @@ async function start(t, routes = {}) {
   };
 }
 
+test('MCP reads screenshots and comment files without a desktop and rechecks current access', async t => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const row = {
+    ...bug, steps: '<img src="/index.php?m=file&amp;f=read&amp;fileID=21"><img src="https://example.org/file-read-22.png">',
+    actions: [{ comment: '补充<img src="file-read-23.png">', files: [{ id: 24, title: 'note.txt', size: 4 }] },
+      { deleted: '1', comment: '<img src="file-read-25.png">' }],
+  };
+  const mcp = await start(t, {
+    '/bugs/8': row,
+    '/files/21': [200, png, { 'content-type': 'image/png' }],
+    '/files/23': [200, Buffer.from('<html>login</html>')],
+    '/files/24': [200, Buffer.from('note'), { 'content-disposition': 'attachment' }],
+    '/tasks/7': { ...task, desc: '<img src="file-read-21.png">' },
+  });
+  const info = await mcp.call('get_bug', { id: 8 });
+  assert.deepEqual(info.imageIds, [21, 23]);
+  assert.match(info.description, /imageId=21/);
+  assert.match(info.history[0].comment, /补充/);
+  assert.equal(info.history[0].files[0].id, 24);
+  assert.deepEqual(mcp.requests, ['/tokens', '/bugs/8']);
+  for (const [name, id] of [['get_task', 7], ['get_bug', 8]]) {
+    const { result } = await mcp.invoke(name, { id, imageId: 21 });
+    assert.deepEqual(result.content, [{ type: 'image', mimeType: 'image/png', data: png.toString('base64') }]);
+  }
+  for (const imageId of [22, 23, 25]) await mcp.rejects('get_bug', { id: 8, imageId });
+  await mcp.rejects('get_bug', { id: 8, attachmentId: 21 });
+  const { path } = await mcp.call('get_bug', { id: 8, attachmentId: 24 });
+  assert.ok(path.startsWith(join(mcp.dir, 'zentao-widget-mcp-files')));
+  assert.equal(await readFile(path, 'utf8'), 'note');
+  row.assignedTo = 'elsewhere';
+  await mcp.rejects('get_bug', { id: 8, attachmentId: 24 });
+  await mcp.rejects('get_bug', { id: 8, imageId: 21 });
+  assert.deepEqual(mcp.requests.slice(-2), ['/bugs/8', '/bugs/8']);
+});
+
 test('MCP advertises only read-only tools and rejects invalid inputs before HTTP', async t => {
   const mcp = await start(t);
   const tools = await mcp.tools();
@@ -160,6 +195,9 @@ test('MCP advertises only read-only tools and rejects invalid inputs before HTTP
   await mcp.rejects('start_task', { id: 7 });
   await mcp.rejects('resolve_bug', { id: 8 });
   await mcp.rejects('get_task', { id: 7, action: 'close' });
+  await mcp.rejects('get_task', { id: 7, imageId: 2, attachmentId: 3 });
+  await mcp.rejects('get_bug', { id: 8, imageId: 0 });
+  await mcp.rejects('get_task', { id: 7, attachmentId: '../test' });
   assert.deepEqual(mcp.requests, []);
 });
 

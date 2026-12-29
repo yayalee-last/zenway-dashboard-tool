@@ -302,24 +302,13 @@ impl Zentao {
         let item = self
             .item(kind, &data, None, now.date_naive())
             .ok_or("详情格式不完整")?;
-        let key = if kind == Kind::Task { "desc" } else { "steps" };
-        let description = data[key]
-            .as_str()
-            .map(|html| {
-                html2text::config::plain_no_decorate()
-                    .link_footnotes(false)
-                    .string_from_read(html.as_bytes(), 120)
-                    .map_err(|_| "无法读取禅道富文本")
-            })
-            .transpose()?;
-        let text = description.as_deref().map(str::trim);
+        let mut fields = self.mcp_detail_fields(kind, &data)?;
         if crate::actions::known_state(kind, &data) {
             confirm();
         }
-        Ok(json!({
-            "asOf": now.to_rfc3339(), "kind": kind, "item": item,
-            "description": text.map(|s| s.chars().take(8000).collect::<String>()),
-            "truncated": text.is_some_and(|s| s.chars().nth(8000).is_some()),
-        }))
+        fields["asOf"] = now.to_rfc3339().into();
+        fields["kind"] = json!(kind);
+        fields["item"] = json!(item);
+        Ok(fields)
     }
 }

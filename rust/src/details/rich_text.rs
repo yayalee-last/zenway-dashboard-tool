@@ -93,7 +93,7 @@ fn image_mime(data: &[u8]) -> Option<&'static str> {
     }
 }
 
-async fn inline_image(client: &Zentao, id: u64) -> Option<String> {
+pub(super) async fn image(client: &Zentao, id: u64) -> Option<(&'static str, String)> {
     let mut response = client.file_response(id).await.ok()?;
     if response
         .content_length()
@@ -108,9 +108,7 @@ async fn inline_image(client: &Zentao, id: u64) -> Option<String> {
         }
         data.extend_from_slice(&chunk);
     }
-    let mut uri = format!("data:{};base64,", image_mime(&data)?);
-    STANDARD.encode_string(data, &mut uri);
-    Some(uri)
+    Some((image_mime(&data)?, STANDARD.encode(data)))
 }
 
 fn action_text(desc: &str) -> String {
@@ -123,6 +121,52 @@ fn action_text(desc: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+// Build the image allowlist from sanitized markup, never from user-supplied IDs or plain text.
+pub(super) fn mcp_text(base: &str, body: &Value, actions: Vec<&Value>) -> Result<Value, String> {
+    let clean = sanitizer(base);
+    let mut ids = Vec::new();
+    let mut plain = |html: &str, limit: usize| -> Result<_, String> {
+        let html = clean.clean(html).to_string();
+        let marked = IMAGE.replace_all(&html, |caps: &Captures<'_>| {
+            let Some(id) = caps.get(1).and_then(|m| m.as_str().parse::<u64>().ok()) else {
+                return "[图片已过滤]".to_owned();
+            };
+            if !ids.contains(&id) {
+                if ids.len() >= MAX_IMAGES {
+                    return "[图片数量超过上限]".to_owned();
+                }
+                ids.push(id);
+            }
+            format!("[图片 imageId={id}]")
+        });
+        let value = html2text::config::plain_no_decorate()
+            .link_footnotes(false)
+            .string_from_read(marked.as_bytes(), 120)
+            .map_err(|_| "无法读取禅道富文本")?;
+        let mut chars = value.trim().chars();
+        let result: String = chars.by_ref().take(limit).collect();
+        Ok((result, chars.next().is_some()))
+    };
+    let (description, truncated) = match body.as_str() {
+        Some(html) => {
+            let (text, truncated) = plain(html, 8000)?;
+            (Some(text), truncated)
+        }
+        None => (None, false),
+    };
+    let mut history = Vec::new();
+    for action in actions {
+        let (comment, cut) = plain(text(&action["comment"]), 2000)?;
+        history.push(json!({
+            "date": action["date"].as_str(), "action": action["action"].as_str(),
+            "comment": comment, "truncated": cut, "files": files::list(action),
+        }));
+    }
+    Ok(json!({
+        "description": description, "truncated": truncated, "history": history, "imageIds": ids,
+    }))
 }
 
 pub(super) async fn render(client: &Zentao, body: &str, actions: Vec<&Value>) -> (String, Value) {
@@ -140,7 +184,7 @@ pub(super) async fn render(client: &Zentao, body: &str, actions: Vec<&Value>) ->
         .take(MAX_IMAGES)
         .collect();
     let images: HashMap<_, _> = stream::iter(ids)
-        .map(|id| async move { (id, inline_image(client, id).await) })
+        .map(|id| async move { (id, image(client, id).await) })
         .buffer_unordered(client.concurrency())
         .collect()
         .await;
@@ -158,7 +202,9 @@ pub(super) async fn render(client: &Zentao, body: &str, actions: Vec<&Value>) ->
                 remaining -= 1;
                 let original = format!("{base}/index.php?m=file&amp;f=read&amp;fileID={id}");
                 match images.get(&id) {
-                    Some(Some(data)) => format!(r#"<img data-orig="{original}" src="{data}">"#),
+                    Some(Some((mime, data))) => {
+                        format!(r#"<img data-orig="{original}" src="data:{mime};base64,{data}">"#)
+                    }
                     _ => format!(r#"<a href="{original}">在浏览器查看图片 #{id}</a>"#),
                 }
             })

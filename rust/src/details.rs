@@ -1,5 +1,4 @@
-//! Desktop details include visible reference tasks. MCP queries keep their separate
-//! assignment check and plain-text response in `report`.
+//! Desktop details include visible reference tasks. MCP reads require current assignment.
 
 mod files;
 mod rich_text;
@@ -79,6 +78,30 @@ fn history_actions(row: &Value, kind: Kind) -> Vec<&Value> {
 }
 
 impl Zentao {
+    pub(crate) fn mcp_detail_fields(&self, kind: Kind, row: &Value) -> Result<Value, String> {
+        let body = if kind == Kind::Task { "desc" } else { "steps" };
+        let mut fields =
+            rich_text::mcp_text(self.base_url(), &row[body], history_actions(row, kind))?;
+        fields["files"] = files::list(row);
+        Ok(fields)
+    }
+
+    pub async fn detail_image(
+        &self,
+        kind: Kind,
+        id: u64,
+        image_id: u64,
+    ) -> Result<(&'static str, String), String> {
+        let detail = self.detail(kind, id).await?;
+        let images = detail["imageIds"].as_array().unwrap();
+        if !images.contains(&json!(image_id)) {
+            return Err("图片不在当前详情中，请刷新记录，勿操作前台窗口".into());
+        }
+        rich_text::image(self, image_id).await.ok_or_else(|| {
+            "图片无法读取、格式不支持或超过 4 MiB，请说明缺失内容，勿打开前台窗口".into()
+        })
+    }
+
     async fn desktop_record(&self, kind: Kind, id: u64) -> Result<Value, String> {
         if !valid_id(id) {
             return Err("请提供有效的正整数编号".into());
